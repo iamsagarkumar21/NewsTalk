@@ -30,7 +30,10 @@ async function api(method, path, body) {
   if (!res.ok) {
     const err = new Error(detailText(data) || res.statusText);
     err.status = res.status;
+    err.data = data;
     err.fields = fieldErrors(data);
+    err.retryAfter = parseInt(res.headers.get("Retry-After") || "0", 10) || 0;
+    if (res.status === 401 && !path.startsWith("/auth/")) sessionLost();
     throw err;
   }
   return data;
@@ -39,6 +42,7 @@ async function api(method, path, body) {
 function detailText(data) {
   if (!data || !data.detail) return "";
   if (typeof data.detail === "string") return data.detail;
+  if (!Array.isArray(data.detail)) return data.detail.message || "";
   return data.detail.map((d) => d.msg.replace(/^Value error, /, "")).join(" ");
 }
 function fieldErrors(data) {
@@ -59,36 +63,66 @@ function toast(msg, isError = false) {
 }
 
 // ── interface language (EN / हिन्दी) ───────────────────────────────────────────────────────────
+const TRIAL_DAYS = 5;
+const WAITLIST_EMAIL = "waitlist@newzring.example"; // placeholder until the real waitlist address exists
+
 const I18N = {
   en: {
     tagline: "your daily news call",
     signOut: "Sign out",
-    signInTitle: "Welcome",
-    signInHint: "Enter the invite code you were given. It's yours alone, and it also signs you back in later.",
-    code: "Invite code",
-    continue: "Continue",
-    detailsTitle: "About you",
+    back: "Back",
+    next: "Next",
+    // login
+    phone: "Mobile number",
+    sendCode: "Send code",
+    sendFailed: "Something went wrong. Please try again.",
+    loginTitle: "Get your daily news call",
+    loginSub: "Enter your mobile number. We'll text you a 6-digit code.",
+    loginFine: "Free for 5 days · no card · 5 min a day",
+    // otp
+    otpTitle: "Enter the code",
+    otpSub: "We sent a 6-digit code to",
+    otpLabel: "6-digit code",
+    resend: "Resend code",
+    resendIn: "Resend in",
+    changeNumber: "Change number",
+    otp_invalid: "That code isn't right",
+    otp_expired: "Code expired — resend",
+    otp_too_many_attempts: "Too many tries — resend",
+    // onboarding
+    stepOf: "Step {n} of 3",
     callName: "What should Jiya call you?",
     language: "Language",
-    callTime: "Daily call time",
-    tz: "Time zone",
-    topics: "What do you want to hear about?",
+    onb1Title: "About you",
+    onb2Title: "What do you want to hear about?",
+    onb3Title: "When should we call?",
     topicsHint: "Pick as many as you like. Jiya only talks about what you pick, plus one can't-miss story if something huge happens.",
     freeText: "Anything specific? (optional)",
-    freeTextHint: "E.g. \"SEBI and IPOs, Indian startups, IPL\"",
+    freeTextHint: "Anything specific? e.g. Nifty, RCB, semiconductors",
+    callTime: "Daily call time",
+    callTimeHint: "We only call between 7 am and 9 pm",
+    timeRange: "Choose a time between 7:00 am and 9:00 pm.",
+    tz: "Time zone",
+    needName: "Please tell us your name.",
+    needInterest: "Pick at least one topic or describe what you want.",
+    consentText: "I agree that NewzRing may call this number every day at the time I chose to read me a news briefing (max 5 minutes). I can pause or stop any time in the app or by pressing 9 on a call.",
+    needConsent: "Please tick the box to agree.",
+    startTrial: "Start my free 5 days",
+    // home
+    trialActive: "Day {d} of 5 · {n} days left",
+    trialActive1: "Day {d} of 5 · 1 day left",
+    trialExpired: "Your free trial has ended — join the waitlist",
+    joinWaitlist: "Join the waitlist",
+    waitlistSubject: "NewzRing waitlist",
+    nextCall: "Next call",
+    today: "today",
+    tomorrow: "tomorrow",
+    nextCallPaused: "Calls are paused",
+    nextCallNone: "No upcoming calls",
+    interestsTitle: "Your interests",
     understood: "Jiya understood",
     save: "Save",
     saved: "Saved",
-    telegramTitle: "Get your call on Telegram",
-    telegramHint: "Jiya rings you with a Telegram message. Tap Answer and the call opens in your browser.",
-    telegramLinked: "Connected",
-    telegramNot: "Not connected",
-    connect: "Connect Telegram",
-    disconnect: "Disconnect",
-    consentTitle: "Consent",
-    consentText: "I agree that Jiya may call me every day with AI-generated news summaries, and that the text of my briefings and questions is stored for 30 days. Summaries can contain mistakes.",
-    consentGrant: "I agree",
-    consentWithdraw: "Withdraw consent",
     pause: "Pause calls",
     resume: "Resume calls",
     tryTitle: "Try it now",
@@ -96,65 +130,98 @@ const I18N = {
     callNow: "Call me now",
     recentTitle: "Recent calls",
     none: "Nothing yet.",
+    privacyTitle: "Privacy",
     dangerTitle: "Delete my account",
     dangerHint: "Erases your profile, preferences, transcripts and history. This can't be undone.",
     delete: "Delete everything",
     confirmDelete: "Delete your account and all your data permanently?",
-    needConsent: "Please agree to the consent first.",
-    needProfile: "Save your details first.",
-    st: { ready: "ready", rung: "rang", answered: "answered", completed: "completed", missed: "missed", failed: "failed", undeliverable: "no Telegram", pending: "pending" },
+    daily: "Daily call",
+    reminder: "Reminder",
+    testCall: "Test call",
+    st: { ready: "ready", rung: "rang", answered: "answered", completed: "completed", missed: "missed", failed: "failed", undeliverable: "not delivered", pending: "pending" },
   },
   hi: {
     tagline: "आपकी रोज़ की न्यूज़ कॉल",
     signOut: "साइन आउट",
-    signInTitle: "स्वागत है",
-    signInHint: "आपको जो invite code मिला है वह डालिए। यह सिर्फ़ आपका है और दोबारा साइन इन भी इसी से होगा।",
-    code: "Invite code",
-    continue: "आगे बढ़ें",
-    detailsTitle: "आपके बारे में",
+    back: "पीछे",
+    next: "आगे",
+    phone: "मोबाइल नंबर",
+    sendCode: "कोड भेजें",
+    sendFailed: "कुछ गड़बड़ हो गई। कृपया फिर कोशिश करें।",
+    loginTitle: "पाइए अपनी रोज़ की न्यूज़ कॉल",
+    loginSub: "अपना मोबाइल नंबर डालिए। हम आपको 6 अंकों का कोड SMS करेंगे।",
+    loginFine: "5 दिन मुफ़्त · कार्ड नहीं · रोज़ 5 मिनट",
+    otpTitle: "कोड डालिए",
+    otpSub: "हमने 6 अंकों का कोड भेजा है:",
+    otpLabel: "6 अंकों का कोड",
+    resend: "कोड दोबारा भेजें",
+    resendIn: "दोबारा भेजें",
+    changeNumber: "नंबर बदलें",
+    otp_invalid: "यह कोड सही नहीं है",
+    otp_expired: "कोड की समय-सीमा खत्म — दोबारा भेजें",
+    otp_too_many_attempts: "बहुत ज़्यादा कोशिशें — दोबारा भेजें",
+    stepOf: "चरण {n} / 3",
     callName: "Jiya आपको क्या कहकर बुलाए?",
     language: "भाषा",
-    callTime: "रोज़ की कॉल का समय",
-    tz: "टाइम ज़ोन",
-    topics: "आप किस बारे में सुनना चाहते हैं?",
+    onb1Title: "आपके बारे में",
+    onb2Title: "आप किस बारे में सुनना चाहते हैं?",
+    onb3Title: "हम कब कॉल करें?",
     topicsHint: "जितने चाहें चुनिए। Jiya सिर्फ़ वही बताएगी जो आप चुनेंगे, और कोई बहुत बड़ी खबर हो तो वह भी।",
     freeText: "कुछ ख़ास? (वैकल्पिक)",
-    freeTextHint: "जैसे \"SEBI और IPO, Indian startups, IPL\"",
+    freeTextHint: "कुछ ख़ास? जैसे Nifty, RCB, semiconductors",
+    callTime: "रोज़ की कॉल का समय",
+    callTimeHint: "हम सिर्फ़ सुबह 7 से रात 9 बजे के बीच कॉल करते हैं",
+    timeRange: "सुबह 7:00 से रात 9:00 के बीच का समय चुनिए।",
+    tz: "टाइम ज़ोन",
+    needName: "कृपया अपना नाम बताइए।",
+    needInterest: "कम से कम एक विषय चुनिए या बताइए कि आपको क्या चाहिए।",
+    consentText: "मैं सहमत हूँ कि NewzRing मुझे इस नंबर पर रोज़, मेरे चुने हुए समय पर, न्यूज़ ब्रीफ़िंग सुनाने के लिए कॉल कर सकता है (अधिकतम 5 मिनट)। मैं ऐप में या कॉल पर 9 दबाकर कभी भी कॉल रोक या बंद कर सकता/सकती हूँ।",
+    needConsent: "सहमत होने के लिए बॉक्स पर टिक कीजिए।",
+    startTrial: "मेरे 5 मुफ़्त दिन शुरू करें",
+    trialActive: "दिन {d} / 5 · {n} दिन बाकी",
+    trialActive1: "दिन {d} / 5 · 1 दिन बाकी",
+    trialExpired: "आपका मुफ़्त ट्रायल खत्म हो गया है — वेटलिस्ट में जुड़ें",
+    joinWaitlist: "वेटलिस्ट में जुड़ें",
+    waitlistSubject: "NewzRing वेटलिस्ट",
+    nextCall: "अगली कॉल",
+    today: "आज",
+    tomorrow: "कल",
+    nextCallPaused: "कॉल रुकी हुई हैं",
+    nextCallNone: "कोई अगली कॉल नहीं",
+    interestsTitle: "आपकी पसंद",
     understood: "Jiya ने ये समझा",
     save: "सेव करें",
     saved: "सेव हो गया",
-    telegramTitle: "Telegram पर कॉल पाएँ",
-    telegramHint: "Jiya आपको Telegram संदेश से रिंग करेगी। Answer दबाइए, कॉल ब्राउज़र में खुल जाएगी।",
-    telegramLinked: "जुड़ा हुआ",
-    telegramNot: "जुड़ा नहीं है",
-    connect: "Telegram जोड़ें",
-    disconnect: "हटाएँ",
-    consentTitle: "सहमति",
-    consentText: "मैं सहमत हूँ कि Jiya मुझे रोज़ AI-जनित न्यूज़ सारांश के साथ कॉल कर सकती है, और मेरी briefing व सवालों का टेक्स्ट 30 दिन तक रखा जाएगा। सारांश में गलतियाँ हो सकती हैं।",
-    consentGrant: "मैं सहमत हूँ",
-    consentWithdraw: "सहमति वापस लें",
     pause: "कॉल रोकें",
     resume: "कॉल फिर शुरू करें",
     tryTitle: "अभी आज़माएँ",
-    tryHint: "तुरंत briefing पाइए। दिन में 3 बार कर सकते हैं।",
+    tryHint: "तुरंत ब्रीफ़िंग पाइए। दिन में 3 बार कर सकते हैं।",
     callNow: "अभी कॉल करो",
     recentTitle: "हाल की कॉल",
     none: "अभी कुछ नहीं।",
+    privacyTitle: "प्राइवेसी",
     dangerTitle: "मेरा अकाउंट हटाएँ",
     dangerHint: "आपकी प्रोफ़ाइल, पसंद, ट्रांसक्रिप्ट और इतिहास मिट जाएगा। वापस नहीं आएगा।",
     delete: "सब कुछ मिटाएँ",
     confirmDelete: "क्या आप अपना अकाउंट और सारा डेटा हमेशा के लिए मिटाना चाहते हैं?",
-    needConsent: "पहले सहमति दीजिए।",
-    needProfile: "पहले अपनी जानकारी सेव करें।",
-    st: { ready: "तैयार", rung: "रिंग हुई", answered: "उठाई", completed: "पूरी", missed: "छूटी", failed: "असफल", undeliverable: "Telegram नहीं", pending: "बाकी" },
+    daily: "रोज़ की कॉल",
+    reminder: "रिमाइंडर",
+    testCall: "टेस्ट कॉल",
+    st: { ready: "तैयार", rung: "रिंग हुई", answered: "उठाई", completed: "पूरी", missed: "छूटी", failed: "असफल", undeliverable: "पहुँची नहीं", pending: "बाकी" },
   },
 };
 let uiLang = (navigator.language || "").startsWith("hi") ? "hi" : "en";
 try { uiLang = localStorage.getItem("ui") || uiLang; } catch (_) { /* private mode */ }
-const t = (key) => I18N[uiLang][key] ?? I18N.en[key] ?? key;
+const t = (key, vars) => {
+  let s = I18N[uiLang][key] ?? I18N.en[key] ?? key;
+  if (vars && typeof s === "string") for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+  return s;
+};
 
 // ── state ───────────────────────────────────────────────────────────────────────────────────
-const state = { topics: [], languages: [], me: null, draft: null, telegram: null, calls: null, pollTimer: null };
+const state = { topics: [], languages: [], me: null, draft: null, calls: null, errs: {}, capture: null };
+const auth = { phone: "", retryAt: 0 };
+let tickTimer = null;
 
 const TZ_ALIASES = { "Asia/Calcutta": "Asia/Kolkata", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Saigon": "Asia/Ho_Chi_Minh" };
 function detectTimezone(fallback) {
@@ -164,62 +231,71 @@ function detectTimezone(fallback) {
   } catch (_) { return fallback; }
 }
 
-// ── views ───────────────────────────────────────────────────────────────────────────────────
-function render() {
-  document.documentElement.lang = uiLang === "hi" ? "hi" : "en";
-  $("#tagline").textContent = state.me ? "" : ` · ${t("tagline")}`;
-  $("#langToggle").textContent = uiLang === "hi" ? "EN" : "हिं";
-  const out = $("#signOut");
-  out.textContent = t("signOut");
-  out.classList.toggle("hidden", !state.me);
-
-  const root = $("#app");
-  root.replaceChildren(state.me ? dashboard() : signIn());
+function draftFrom(me) {
+  const p = me.profile;
+  return {
+    call_name: p ? p.call_name : "",
+    interests: p ? [...p.interests] : [],
+    free_text: p ? p.free_text : "",
+    call_time: p ? p.call_time || "07:30" : "07:30",
+    language: p ? p.language : me.defaults.language,
+    timezone: p ? p.timezone : detectTimezone(me.defaults.timezone),
+  };
 }
 
-function signIn() {
-  const input = h("input", {
-    type: "text", id: "code", class: "big-input", autocomplete: "one-time-code",
-    autocapitalize: "characters", spellcheck: "false", maxlength: "64", "aria-label": t("code"),
-  });
-  const error = h("p", { class: "hint", style: "color:var(--bad)", role: "alert" });
-  const btn = h("button", { class: "primary", type: "submit" }, t("continue"));
-  const form = h("form", {
-    onsubmit: async (e) => {
-      e.preventDefault();
-      btn.disabled = true; error.textContent = "";
-      try {
-        await api("POST", "/session", { code: input.value.trim() });
-        await loadAll();
-        render();
-      } catch (err) {
-        error.textContent = err.status === 429 ? err.message : (err.message || "Invalid code");
-      } finally { btn.disabled = false; }
-    },
-  }, input, error, btn);
-  return h("section", { class: "card" }, h("h2", {}, t("signInTitle")), h("p", { class: "hint" }, t("signInHint")), form);
+// ── routing ─────────────────────────────────────────────────────────────────────────────────
+const route = () => (location.hash.replace(/^#\/?/, "") || "").split("?")[0];
+const routeParams = () => new URLSearchParams(location.hash.split("?")[1] || "");
+function go(path) {
+  if (location.hash === "#/" + path) navigate();
+  else location.hash = "#/" + path;
 }
 
-function dashboard() {
-  const me = state.me;
-  const draft = state.draft;
-  const frag = document.createDocumentFragment();
+function navigate() {
+  const r = route();
+  if (!state.me) {
+    if (r === "login" || (r === "otp" && auth.phone)) return render();
+    return go("login");
+  }
+  if (!state.me.onboarding_complete) {
+    const m = /^onboarding\/([123])$/.exec(r);
+    if (!m) return go("onboarding/1");
+    const n = Number(m[1]);
+    // a refresh mid-flow loses the in-memory draft: send the user back to the first incomplete step
+    if (n > 1 && !state.draft.call_name.trim()) return go("onboarding/1");
+    if (n > 2 && !state.draft.interests.length && !(state.draft.free_text || "").trim()) return go("onboarding/2");
+    return render();
+  }
+  return r === "home" ? render() : go("home");
+}
 
-  // — details —
-  const errs = {};
-  const nameInput = h("input", { type: "text", id: "callName", maxlength: "40", value: draft.call_name, autocomplete: "given-name" });
-  const timeInput = h("input", { type: "time", id: "callTime", step: "300", value: draft.call_time });
-  const freeText = h("textarea", { id: "freeText", maxlength: "300", placeholder: t("freeTextHint") });
-  freeText.value = draft.free_text || "";
-  const formError = h("p", { class: "hint", style: "color:var(--bad)", role: "alert" });
+function sessionLost() {
+  if (!state.me) return;
+  state.me = null;
+  go("login");
+}
 
-  const langSeg = h("div", { class: "seg", role: "group", "aria-label": t("language") },
+// ── shared bits ─────────────────────────────────────────────────────────────────────────────
+function fieldError(name) {
+  return h("p", { class: "error", role: "alert", "data-field": name }, state.errs[name] || "");
+}
+
+function formatPhone(raw) {
+  const d = String(raw).replace(/\D/g, "").slice(-10);
+  return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : d;
+}
+
+function languageField(draft) {
+  const seg = h("div", { class: "seg", role: "group", "aria-label": t("language") },
     state.languages.map((l) => h("button", {
       type: "button", "aria-pressed": String(draft.language === l.code),
-      onclick: () => { draft.language = l.code; syncPressed(langSeg, (b, i) => state.languages[i].code === draft.language); },
+      onclick: () => { draft.language = l.code; syncPressed(seg, (b, i) => state.languages[i].code === draft.language); },
     }, l.label_native)));
+  return seg;
+}
 
-  const topicWrap = h("div", { class: "chips", role: "group", "aria-label": t("topics") },
+function interestFields(draft) {
+  const chips = h("div", { class: "chips", role: "group", "aria-label": t("onb2Title") },
     state.topics.map((tp) => h("button", {
       type: "button", class: "chip", "aria-pressed": String(draft.interests.includes(tp.slug)),
       onclick: (e) => {
@@ -228,13 +304,269 @@ function dashboard() {
         e.currentTarget.setAttribute("aria-pressed", String(!on));
       },
     }, uiLang === "hi" ? tp.label_hi : tp.label)));
+  const freeText = h("textarea", { id: "freeText", maxlength: "300", placeholder: t("freeTextHint"), "aria-label": t("freeText") });
+  freeText.value = draft.free_text || "";
+  const node = h("div", {},
+    h("p", { class: "hint" }, t("topicsHint")), chips, fieldError("interests"),
+    h("label", { class: "field" }, t("freeText"), freeText), fieldError("free_text"));
+  return { node, read: () => { draft.free_text = freeText.value; } };
+}
 
+function syncPressed(container, isOn) {
+  [...container.children].forEach((b, i) => b.setAttribute("aria-pressed", String(isOn(b, i))));
+}
+
+// ── views ───────────────────────────────────────────────────────────────────────────────────
+function render() {
+  clearTimeout(tickTimer);
+  state.capture = null;
+  document.documentElement.lang = uiLang === "hi" ? "hi" : "en";
+  $("#tagline").textContent = state.me ? "" : ` · ${t("tagline")}`;
+  $("#langToggle").textContent = uiLang === "hi" ? "EN" : "हिं";
+  const out = $("#signOut");
+  out.textContent = t("signOut");
+  out.classList.toggle("hidden", !state.me);
+
+  const r = route();
+  let view;
+  if (!state.me) view = r === "otp" ? otpScreen() : loginScreen();
+  else if (!state.me.onboarding_complete) view = onboardingStep(Number(r.split("/")[1]) || 1);
+  else view = homeScreen();
+  $("#app").replaceChildren(view);
+}
+
+function loginScreen() {
+  const prefill = (routeParams().get("phone") || "").replace(/\D/g, "").slice(-10);
+  const input = h("input", {
+    type: "tel", id: "phone", inputmode: "numeric", autocomplete: "tel-national",
+    placeholder: "98765 43210", maxlength: "16", "aria-label": t("phone"),
+  });
+  input.value = auth.phoneDraft || (prefill ? formatPhone(prefill) : "");
+  state.capture = () => { auth.phoneDraft = input.value; };
+  const err = h("p", { class: "error", role: "alert" });
+  const btn = h("button", { class: "primary block", type: "submit" }, t("sendCode"));
+  const form = h("form", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      err.textContent = "";
+      btn.disabled = true;
+      try {
+        const res = await api("POST", "/auth/otp/request", { phone: input.value });
+        auth.phone = input.value;
+        auth.retryAt = Date.now() + (res.retry_after || 30) * 1000;
+        go("otp");
+      } catch (e2) {
+        err.textContent = e2.status ? e2.message || t("sendFailed") : t("sendFailed");
+      } finally { btn.disabled = false; }
+    },
+  }, h("div", { class: "phone-row" }, h("span", { class: "prefix", "aria-hidden": "true" }, "+91"), input), err, btn);
+  return h("section", { class: "card" },
+    h("h1", {}, t("loginTitle")), h("p", { class: "hint" }, t("loginSub")), form,
+    h("p", { class: "hint fine" }, t("loginFine")));
+}
+
+function otpScreen() {
+  const code = h("input", {
+    type: "text", id: "otp", class: "otp", inputmode: "numeric", autocomplete: "one-time-code",
+    maxlength: "6", placeholder: "••••••", "aria-label": t("otpLabel"),
+  });
+  const err = h("p", { class: "error", role: "alert" });
+  const resend = h("button", { class: "ghost", type: "button" }, "");
+  let busy = false;
+  const verify = async () => {
+    if (busy || code.value.length !== 6) return;
+    busy = true;
+    err.textContent = "";
+    try {
+      const res = await api("POST", "/auth/otp/verify", { phone: auth.phone, code: code.value });
+      auth.phone = ""; auth.phoneDraft = "";
+      await loadMe();
+      go(res.onboarding_complete ? "home" : "onboarding/1");
+    } catch (e) {
+      const d = e.data && e.data.detail;
+      const known = d && d.code && I18N.en["otp_" + d.code] ? t("otp_" + d.code) : "";
+      err.textContent = known || e.message || t("sendFailed");
+      code.value = "";
+      code.focus();
+    } finally { busy = false; }
+  };
+  code.addEventListener("input", () => {
+    code.value = code.value.replace(/\D/g, "");
+    if (code.value.length === 6) verify();
+  });
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((auth.retryAt - Date.now()) / 1000));
+    resend.disabled = left > 0;
+    resend.textContent = left > 0 ? `${t("resendIn")} ${left}s` : t("resend");
+    if (left > 0) tickTimer = setTimeout(tick, 500);
+  };
+  resend.addEventListener("click", async () => {
+    err.textContent = "";
+    resend.disabled = true;
+    try {
+      const res = await api("POST", "/auth/otp/request", { phone: auth.phone });
+      auth.retryAt = Date.now() + (res.retry_after || 30) * 1000;
+    } catch (e) {
+      if (e.retryAfter) auth.retryAt = Date.now() + e.retryAfter * 1000;
+      err.textContent = e.message || t("sendFailed");
+    }
+    tick();
+  });
+  tick();
+  return h("section", { class: "card" },
+    h("h1", {}, t("otpTitle")),
+    h("p", { class: "hint" }, `${t("otpSub")} +91 ${formatPhone(auth.phone)}`),
+    code, err,
+    h("div", { class: "stack" }, resend, h("button", { class: "ghost", type: "button", onclick: () => go("login") }, t("changeNumber"))));
+}
+
+const STEP_FIELDS = { call_name: 1, language: 1, interests: 2, free_text: 2, call_time: 3, timezone: 3 };
+
+function stepHeader(n, title) {
+  return [
+    h("div", { class: "steps", role: "img", "aria-label": t("stepOf", { n }) },
+      [1, 2, 3].map((i) => h("span", { class: "dot" + (i <= n ? " on" : "") }))),
+    h("p", { class: "step-label" }, t("stepOf", { n })),
+    h("h1", {}, title),
+  ];
+}
+
+function onboardingStep(n) {
+  const draft = state.draft;
+  const goStep = (k) => go("onboarding/" + k);
+
+  if (n === 1) {
+    const name = h("input", { type: "text", id: "callName", maxlength: "40", autocomplete: "given-name", "aria-label": t("callName") });
+    name.value = draft.call_name;
+    const lang = languageField(draft);
+    state.capture = () => { draft.call_name = name.value; };
+    const nextBtn = h("button", { class: "primary", type: "button", onclick: () => {
+      draft.call_name = name.value.trim();
+      state.errs = {};
+      if (!draft.call_name) { state.errs.call_name = t("needName"); render(); return; }
+      goStep(2);
+    } }, t("next"));
+    return h("section", { class: "card" }, ...stepHeader(1, t("onb1Title")),
+      h("label", { class: "field" }, t("callName"), name), fieldError("call_name"),
+      h("div", { class: "field" }, t("language"), lang), fieldError("language"),
+      h("div", { class: "nav" }, nextBtn));
+  }
+
+  if (n === 2) {
+    const fields = interestFields(draft);
+    state.capture = fields.read;
+    const nextBtn = h("button", { class: "primary", type: "button", onclick: () => {
+      fields.read();
+      state.errs = {};
+      if (!draft.interests.length && !(draft.free_text || "").trim()) { state.errs.interests = t("needInterest"); render(); return; }
+      goStep(3);
+    } }, t("next"));
+    return h("section", { class: "card" }, ...stepHeader(2, t("onb2Title")), fields.node,
+      h("div", { class: "nav" }, h("button", { class: "ghost", type: "button", onclick: () => { fields.read(); goStep(1); } }, t("back")), nextBtn));
+  }
+
+  const time = h("input", { type: "time", id: "callTime", step: "300", min: "07:00", max: "21:00", "aria-label": t("callTime") });
+  time.value = draft.call_time;
+  const consent = h("input", { type: "checkbox", id: "consent" });
+  consent.checked = !!state.consentTicked;
+  state.capture = () => { draft.call_time = time.value || draft.call_time; state.consentTicked = consent.checked; };
+  const formErr = h("p", { class: "error", role: "alert", "data-field": "form" }, state.errs.form || "");
+  const startBtn = h("button", { class: "primary", type: "button" }, t("startTrial"));
+  startBtn.addEventListener("click", async () => {
+    state.capture();
+    state.errs = {};
+    const tv = draft.call_time || "";
+    if (!tv || tv < "07:00" || tv > "21:00") { state.errs.call_time = t("timeRange"); render(); return; }
+    if (!consent.checked) { state.errs.consent = t("needConsent"); render(); return; }
+    startBtn.disabled = true;
+    try { await finishOnboarding(draft); }
+    catch (e) {
+      startBtn.disabled = false;
+      const fields = e.fields || {};
+      const steps = Object.keys(fields).map((f) => STEP_FIELDS[f]).filter(Boolean);
+      if (steps.length) {
+        state.errs = fields;
+        const first = Math.min(...steps);
+        if (first === 3) render(); else goStep(first);
+      } else {
+        state.errs = { form: e.message || t("sendFailed") };
+        render();
+      }
+    }
+  });
+  return h("section", { class: "card" }, ...stepHeader(3, t("onb3Title")),
+    h("label", { class: "field" }, t("callTime"), time),
+    h("p", { class: "hint" }, `${t("callTimeHint")} · ${t("tz")}: ${draft.timezone}`),
+    fieldError("call_time"), fieldError("timezone"),
+    h("label", { class: "consent", for: "consent" }, consent, h("span", {}, t("consentText"))),
+    h("p", { class: "error", role: "alert", "data-field": "consent" }, state.errs.consent || ""),
+    formErr,
+    h("div", { class: "nav" }, h("button", { class: "ghost", type: "button", onclick: () => { state.capture(); goStep(2); } }, t("back")), startBtn));
+}
+
+async function finishOnboarding(draft) {
+  await api("PUT", "/me", {
+    call_name: draft.call_name, interests: draft.interests, free_text: draft.free_text || null,
+    call_time: draft.call_time, language: draft.language, timezone: draft.timezone,
+  });
+  state.me = await api("POST", "/me/consent", { granted: true });
+  state.draft = draftFrom(state.me);
+  state.errs = {}; state.consentTicked = false;
+  await refreshCalls();
+  go("home");
+}
+
+function trialBanner(trial) {
+  if (trial.status === "active") {
+    const left = trial.days_left;
+    const day = Math.min(TRIAL_DAYS, Math.max(1, TRIAL_DAYS - left + 1));
+    return h("div", { class: "banner" }, t(left === 1 ? "trialActive1" : "trialActive", { d: day, n: left }));
+  }
+  if (trial.status === "expired") {
+    const href = `mailto:${WAITLIST_EMAIL}?subject=${encodeURIComponent(t("waitlistSubject"))}`;
+    return h("div", { class: "banner expired" }, h("span", {}, t("trialExpired")),
+      h("a", { class: "btn primary", href }, t("joinWaitlist")));
+  }
+  return null;
+}
+
+function nextCallLine(me) {
+  const p = me.profile;
+  if (!p || !p.call_time || !me.entitled) return t("nextCallNone");
+  if (me.paused) return t("nextCallPaused");
+  let day = "tomorrow";
+  try {
+    const now = new Intl.DateTimeFormat("en-GB", { timeZone: p.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+    if (now < p.call_time) day = "today";
+  } catch (_) { /* unknown tz: fall back to tomorrow */ }
+  const lang = state.languages.find((l) => l.code === p.language);
+  return `${t("nextCall")}: ${t(day)} ${p.call_time} (${lang ? lang.label_native : p.language})`;
+}
+
+function homeScreen() {
+  const me = state.me;
+  const draft = state.draft;
+  const frag = document.createDocumentFragment();
+
+  const banner = trialBanner(me.trial);
+  if (banner) frag.append(banner);
+
+  frag.append(h("section", { class: "card" },
+    h("h2", {}, nextCallLine(me)),
+    h("div", { class: "row wrap" },
+      h("button", { class: "ghost", type: "button", onclick: async () => {
+        try { state.me = await api("POST", "/me/pause", { paused: !me.paused }); render(); } catch (err) { toast(err.message, true); }
+      } }, me.paused ? t("resume") : t("pause")))));
+
+  // — interests —
+  const fields = interestFields(draft);
+  state.capture = fields.read;
+  const formError = h("p", { class: "error", role: "alert" });
   const saveBtn = h("button", { class: "primary", type: "button" }, t("save"));
   saveBtn.addEventListener("click", async () => {
+    fields.read();
     formError.textContent = "";
-    draft.call_name = nameInput.value;
-    draft.call_time = timeInput.value || null;
-    draft.free_text = freeText.value;
+    state.errs = {};
     saveBtn.disabled = true;
     try {
       state.me = await api("PUT", "/me", {
@@ -246,62 +578,21 @@ function dashboard() {
       render();
       refreshUnderstood();
     } catch (err) {
-      const fields = Object.entries(err.fields || {}).map(([f, m]) => m);
-      formError.textContent = fields.length ? fields.join(" ") : err.message;
+      const msgs = Object.values(err.fields || {});
+      formError.textContent = msgs.length ? msgs.join(" ") : err.message;
     } finally { saveBtn.disabled = false; }
   });
-
   const understood = me.profile && me.profile.understood;
   const understoodBox = understood
     ? h("div", { class: "understood" }, `${t("understood")}: `,
         [...(understood.categories || []), ...(understood.keywords || [])].join(", ") || "-")
     : (me.profile && me.profile.free_text ? h("div", { class: "understood", id: "understoodPending" }, "…") : null);
-
-  frag.append(h("section", { class: "card" },
-    h("h2", {}, t("detailsTitle")),
-    h("label", { class: "field" }, t("callName"), nameInput),
-    h("div", { class: "field" }, t("language"), langSeg),
-    h("label", { class: "field" }, t("callTime"), timeInput,
-      h("span", { class: "hint" }, ` ${t("tz")}: ${draft.timezone}`)),
-    h("div", { class: "field" }, t("topics"), h("p", { class: "hint" }, t("topicsHint")), topicWrap),
-    h("label", { class: "field" }, t("freeText"), freeText),
-    understoodBox, formError, h("div", { class: "row", style: "margin-top:12px" }, saveBtn)));
-
-  // — telegram —
-  const tg = state.telegram || { linked: false, link_url: null };
-  frag.append(h("section", { class: "card" },
-    h("div", { class: "row" }, h("h2", { class: "spacer" }, t("telegramTitle")),
-      h("span", { class: "status " + (tg.linked ? "ok" : "warn") }, tg.linked ? t("telegramLinked") : t("telegramNot"))),
-    h("p", { class: "hint" }, t("telegramHint")),
-    tg.linked
-      ? h("button", { class: "ghost", onclick: async () => { await api("DELETE", "/me/telegram"); await refreshTelegram(); render(); } }, t("disconnect"))
-      : (tg.link_url
-          ? h("a", { href: tg.link_url, target: "_blank", rel: "noopener" }, h("button", { class: "primary", type: "button", onclick: startTelegramPolling }, t("connect")))
-          : h("p", { class: "hint" }, "Telegram bot is not configured on this server."))));
-
-  // — consent / pause —
-  const consented = me.consented;
-  const consentCard = h("section", { class: "card" }, h("h2", {}, t("consentTitle")), h("p", { class: "hint" }, t("consentText")));
-  const consentBtn = h("button", { class: consented ? "ghost" : "primary", type: "button" }, consented ? t("consentWithdraw") : t("consentGrant"));
-  consentBtn.addEventListener("click", async () => {
-    if (!me.profile) { toast(t("needProfile"), true); return; }
-    try { state.me = await api("POST", "/me/consent", { granted: !consented }); render(); }
-    catch (err) { toast(err.message, true); }
-  });
-  const row = h("div", { class: "row" }, consentBtn);
-  if (consented) {
-    row.append(h("button", { class: "ghost", type: "button", onclick: async () => {
-      try { state.me = await api("POST", "/me/pause", { paused: !me.paused }); render(); } catch (err) { toast(err.message, true); }
-    } }, me.paused ? t("resume") : t("pause")));
-  }
-  consentCard.append(row);
-  frag.append(consentCard);
+  frag.append(h("section", { class: "card" }, h("h2", {}, t("interestsTitle")), fields.node, understoodBox, formError,
+    h("div", { class: "nav" }, saveBtn)));
 
   // — try now —
   const callBtn = h("button", { class: "primary", type: "button" }, t("callNow"));
   callBtn.addEventListener("click", async () => {
-    if (!me.profile) { toast(t("needProfile"), true); return; }
-    if (!consented) { toast(t("needConsent"), true); return; }
     callBtn.disabled = true;
     try {
       const r = await api("POST", "/me/call");
@@ -310,27 +601,24 @@ function dashboard() {
   });
   frag.append(h("section", { class: "card" }, h("h2", {}, t("tryTitle")), h("p", { class: "hint" }, t("tryHint")), callBtn));
 
-  // — recent calls & transcripts —
   frag.append(callsCard());
 
-  // — danger zone —
-  frag.append(h("section", { class: "card" }, h("h2", {}, t("dangerTitle")), h("p", { class: "hint" }, t("dangerHint")),
+  // — privacy —
+  frag.append(h("details", { class: "card privacy" },
+    h("summary", {}, t("privacyTitle")),
+    h("h2", {}, t("dangerTitle")), h("p", { class: "hint" }, t("dangerHint")),
     h("button", { class: "danger", type: "button", onclick: async () => {
       if (!confirm(t("confirmDelete"))) return;
-      try { await api("DELETE", "/me", { confirm: true }); state.me = null; render(); } catch (err) { toast(err.message, true); }
+      try { await api("DELETE", "/me", { confirm: true }); state.me = null; go("login"); } catch (err) { toast(err.message, true); }
     } }, t("delete"))));
 
   return frag;
 }
 
-function syncPressed(container, isOn) {
-  [...container.children].forEach((b, i) => b.setAttribute("aria-pressed", String(isOn(b, i))));
-}
-
 function slotLabel(slot) {
-  if (slot === "scheduled") return uiLang === "hi" ? "रोज़ की कॉल" : "Daily call";
-  if (slot === "reminder") return uiLang === "hi" ? "रिमाइंडर" : "Reminder";
-  return uiLang === "hi" ? "टेस्ट कॉल" : "Test call";
+  if (slot === "scheduled") return t("daily");
+  if (slot === "reminder") return t("reminder");
+  return t("testCall");
 }
 
 function callsCard() {
@@ -356,38 +644,12 @@ function callsCard() {
 }
 
 // ── data loading ──────────────────────────────────────────────────────────────────────────────
-function draftFrom(me) {
-  const p = me.profile;
-  return {
-    call_name: p ? p.call_name : "",
-    interests: p ? [...p.interests] : [],
-    free_text: p ? p.free_text : "",
-    call_time: p ? p.call_time || "21:30" : "21:30",
-    language: p ? p.language : me.defaults.language,
-    timezone: p ? p.timezone : detectTimezone(me.defaults.timezone),
-  };
-}
+async function refreshCalls() { try { state.calls = await api("GET", "/me/calls"); } catch (_) { state.calls = null; } }
 
-async function refreshTelegram() { state.telegram = await api("GET", "/me/telegram"); }
-async function refreshCalls() { state.calls = await api("GET", "/me/calls"); }
-
-async function loadAll() {
+async function loadMe() {
   state.me = await api("GET", "/me");
   state.draft = draftFrom(state.me);
-  await Promise.all([refreshTelegram(), refreshCalls()]);
-}
-
-function startTelegramPolling() {
-  clearInterval(state.pollTimer);
-  let n = 0;
-  state.pollTimer = setInterval(async () => {
-    n += 1;
-    try {
-      await refreshTelegram();
-      if (state.telegram.linked) { clearInterval(state.pollTimer); render(); toast(t("telegramLinked")); }
-    } catch (_) { /* transient */ }
-    if (n > 60) clearInterval(state.pollTimer);
-  }, 3000);
+  if (state.me.onboarding_complete) await refreshCalls();
 }
 
 async function refreshUnderstood() {
@@ -397,27 +659,30 @@ async function refreshUnderstood() {
     await new Promise((r) => setTimeout(r, 1500));
     try {
       const me = await api("GET", "/me");
-      if (me.profile && me.profile.understood) { state.me = me; render(); return; }
+      if (me.profile && me.profile.understood) { state.me = me; if (route() === "home") render(); return; }
     } catch (_) { return; }
   }
 }
 
 // ── boot ────────────────────────────────────────────────────────────────────────────────────
 $("#langToggle").addEventListener("click", () => {
+  if (state.capture) state.capture();
   uiLang = uiLang === "hi" ? "en" : "hi";
   try { localStorage.setItem("ui", uiLang); } catch (_) { /* ignore */ }
   render();
 });
 $("#signOut").addEventListener("click", async () => {
   try { await api("DELETE", "/session"); } catch (_) { /* ignore */ }
-  state.me = null; render();
+  state.me = null; state.calls = null;
+  go("login");
 });
+window.addEventListener("hashchange", navigate);
 
 (async function boot() {
   try {
     const topics = await api("GET", "/topics");
     state.topics = topics.topics; state.languages = topics.languages;
   } catch (err) { toast(err.message, true); }
-  try { await loadAll(); } catch (_) { state.me = null; }
-  render();
+  try { await loadMe(); } catch (_) { state.me = null; }
+  navigate();
 })();
