@@ -9,6 +9,7 @@ from newtalk.composer.segments import ensure_segments
 from newtalk.composer.user_selection import select_stories_for_user
 from newtalk.config.interests import DEFAULT_LANGUAGE, LANGUAGE_CODES
 from newtalk.config.jiya_i18n import phrases_for
+from newtalk.config.product import CALL_TARGET_SECONDS
 from newtalk.db.repository import NewTalkRepository
 from newtalk.llm.litellm_client import call_llm
 from newtalk.memory.memory_store import MemoryStore
@@ -39,8 +40,10 @@ def assemble_user_briefing(
     repo: NewTalkRepository,
     llm: Callable = call_llm,
     max_stories: int | None = None,
+    target_seconds: int | None = None,
 ) -> dict:
     """Select stories for the user, fetch/generate segments, and store the briefing."""
+    target_seconds = target_seconds or CALL_TARGET_SECONDS
     profile = repo.get_profile(user_id)
     if profile is None:
         raise ValueError(f"user {user_id} has no profile")
@@ -101,19 +104,23 @@ def assemble_user_briefing(
             lead = phrases["update"]
         parts.append(f"{lead} {text}")
 
-    body = "\n\n".join(parts)
-    estimated = estimate_duration_sec(body)
-    minutes = max(1, round(estimated / 60))
-    story_word = phrases["story_one"] if len(used) == 1 else phrases["story_many"]
-    minute_word = phrases["minute_one"] if minutes == 1 else phrases["minute_many"]
-    opening = phrases["opening"].format(
-        name=name,
-        count=len(used),
-        stories=story_word,
-        minutes=minutes,
-        minute_word=minute_word,
-    )
-    full_text = f"{opening}\n\n{body}\n\n{phrases['closing']}"
+    def render(n: int) -> tuple[str, str]:
+        body = "\n\n".join(parts[:n])
+        minutes = max(1, round(estimate_duration_sec(body) / 60))
+        opening = phrases["opening"].format(
+            name=name,
+            count=n,
+            stories=phrases["story_one"] if n == 1 else phrases["story_many"],
+            minutes=minutes,
+            minute_word=phrases["minute_one"] if minutes == 1 else phrases["minute_many"],
+        )
+        return body, f"{opening}\n\n{body}\n\n{phrases['closing']}"
+
+    keep = len(parts)
+    while keep > 1 and estimate_duration_sec(render(keep)[1]) > target_seconds:
+        keep -= 1
+    used = used[:keep]
+    body, full_text = render(keep)
 
     briefing = repo.create_briefing(
         script_text=full_text,
