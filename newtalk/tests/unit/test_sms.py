@@ -75,3 +75,13 @@ def test_factory_rules(monkeypatch):
     monkeypatch.setattr(settings, "MSG91_AUTHKEY", None)
     with pytest.raises(RuntimeError, match="MSG91"):
         sms.get_sms_provider()
+
+
+def test_msg91_send_does_not_log_phone_or_otp(caplog):
+    import logging
+
+    logging.basicConfig(level=logging.INFO)  # as daily_job does
+    provider = _msg91(lambda request: httpx.Response(200, json={"type": "success"}))
+    with caplog.at_level(logging.INFO):
+        provider.send_otp("+919876543210", "654321")
+    assert "919876543210" not in caplog.text and "654321" not in caplog.text

@@ -10,6 +10,12 @@ from newtalk.config import settings
 
 logger = logging.getLogger(__name__)
 
+# httpx logs every request URL at INFO, and the MSG91 URL carries the phone and OTP
+# as query params. Pin these loggers to WARNING so they never reach the server log,
+# regardless of any later logging.basicConfig(level=INFO).
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
+
 
 class SmsError(Exception):
     pass
