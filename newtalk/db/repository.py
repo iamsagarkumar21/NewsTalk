@@ -662,9 +662,11 @@ class NewTalkRepository:
 
     def bump_otp_attempts(self, challenge_id: int) -> None:
         with self.session_scope() as session:
-            challenge = session.get(OtpChallenge, challenge_id)
-            if challenge is not None:
-                challenge.attempts += 1
+            session.execute(
+                update(OtpChallenge)
+                .where(OtpChallenge.id == challenge_id)
+                .values(attempts=OtpChallenge.attempts + 1)
+            )
 
     def consume_otp(self, challenge_id: int, now: datetime.datetime) -> None:
         with self.session_scope() as session:
