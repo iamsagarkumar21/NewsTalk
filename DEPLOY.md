@@ -8,7 +8,11 @@ WebSocket on a single port, so one HTTPS tunnel is all you need.
 cp newtalk/.env.example newtalk/.env      # fill in keys; see comments in the file
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"   # use for SESSION_SECRET and ADMIN_API_KEY
 ```
-Telegram: BotFather -> `/newbot`, put the token and bot username in `.env`. No webhook is required.
+Phone sign-in: set `PHONE_HASH_PEPPER` (32+ random chars, same generator) before the first user signs up and
+never rotate it afterwards: it keys the one-trial-per-phone ledger, so changing it hands every number a new
+trial. If it is unset the app falls back to `SESSION_SECRET`, so rotating `SESSION_SECRET` would silently
+reset that enforcement too.
+Telegram (removed in Part 4): BotFather -> `/newbot`, put the token and bot username in `.env`. No webhook is required.
 
 ## 2. Start the server
 ```bash
@@ -25,7 +29,19 @@ cloudflared tunnel --url http://localhost:8000
 or ngrok: `ngrok http 8000`. Copy the `https://...` URL into `PUBLIC_BASE_URL` in `.env` and restart.
 A quick-tunnel URL changes on every restart; a named Cloudflare tunnel or reserved ngrok domain is stable.
 
-## 4. Invite people
+## 4. Invite people (testers only)
+Invite codes are for testers. Real users sign in with phone + OTP. For production set
+`APP_ENV=production`, `SMS_PROVIDER=msg91` and `ALLOW_INVITE_LOGIN=0` (with `APP_ENV=production` the
+console SMS provider is refused and OTP requests fail with a clear error).
+
+**MSG91:** set `MSG91_AUTHKEY` and `MSG91_OTP_TEMPLATE_ID`. The template must be an approved DLT OTP template
+whose body contains the `##OTP##` variable (we send our own generated code). The authkey is sent in an
+`authkey` HTTP header; that form was not confirmed against MSG91's official docs, so smoke-test the first
+real send once.
+
+**Reverse proxy / tunnel:** the OTP per-IP rate limit uses the first `X-Forwarded-For` entry. The proxy must
+overwrite (not append to) `X-Forwarded-For` with the real client IP, otherwise clients can spoof it.
+
 ```bash
 curl -X POST localhost:8000/api/admin/invites \
   -H "X-Admin-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \

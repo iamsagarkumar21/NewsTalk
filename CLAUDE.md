@@ -68,10 +68,22 @@ Optional: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_
 
 ## Multi-user dashboard, ring and browser call
 
-Users sign in at `/app/` with a personal **invite code**, set name/topics/free text/call time/language
-(`en`, `hinglish`, `hi`), connect Telegram and consent. Everything runs in one process
+Users sign in at `/app/` with their **phone number + SMS OTP** (India, +91), complete a 3-step onboarding
+(name, topics/free text, call time and language `en`/`hinglish`/`hi`) and consent; consent starts a
+**5-day free trial** (one trial per phone, enforced through a hashed-phone ledger that survives account
+deletion). Invite-code login remains for testers only (`ALLOW_INVITE_LOGIN=1`). Telegram is a leftover
+delivery channel removed in Part 4. Everything runs in one process
 (`python3 -m newtalk.scheduler.daily_job`, port 8000): dashboard (`newtalk/web/`), API
 (`newtalk/api/routes.py`), scheduler, Telegram poller and the call WebSocket `/ws/call`.
+
+Code map: `newtalk/auth/` (OTP service, phone normalisation/hashing, `SmsProvider` console|msg91),
+`newtalk/accounts/` (trial state, `is_entitled`; the scheduler never rings users outside their trial),
+`newtalk/config/product.py` (`TRIAL_DAYS`, `CALL_MAX_SECONDS`, `CALL_WRAPUP_SECONDS`, call window).
+
+Phone-auth env vars: `APP_ENV` (`production` forbids the console SMS provider), `SMS_PROVIDER`
+(`console` prints OTPs to the log | `msg91`), `MSG91_AUTHKEY`, `MSG91_OTP_TEMPLATE_ID`,
+`PHONE_HASH_PEPPER` (32+ random chars; never rotate once users exist; falls back to `SESSION_SECRET`),
+`ALLOW_INVITE_LOGIN` (default 1; set 0 in production).
 
 ### Commands
 ```bash
