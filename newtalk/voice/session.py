@@ -20,8 +20,10 @@ from newtalk.db.repository import NewTalkRepository
 from newtalk.llm.date_context import get_date_context
 from newtalk.llm.litellm_client import call_llm
 from newtalk.memory.memory_store import MemoryStore
+from newtalk.voice.clock import Clock, RealClock
 from newtalk.voice.intents import ACK, CONTINUE, PAUSE, REPEAT, SKIP, classify_utterance
 from newtalk.voice.stt_client import BROWSER_STT_LANGUAGES
+from newtalk.voice.timings import SessionTimings
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +55,8 @@ class JiyaSession:
         external_stt: bool = False,
         prefetch_window: int | None = None,
         min_chunk_chars: int = 0,
+        clock: Clock | None = None,
+        timings: SessionTimings | None = None,
     ):
         """
         external_stt: transcripts arrive via submit_transcript()/speech_started() (browser
@@ -62,6 +66,10 @@ class JiyaSession:
         """
         self.transport = transport
         self.repo = repo
+        self._clock: Clock = clock or RealClock()
+        self.timings = timings or SessionTimings(
+            barge_resume_s=BARGE_RESUME_SECONDS, pause_s=PAUSE_SECONDS
+        )
         self.user_id = user_id
         self.language = language
         self.call_name = call_name
@@ -88,7 +96,7 @@ class JiyaSession:
         self.running = True
         self.tts_cancel = asyncio.Event()
         self.audio_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
-        self.transcript_queue: asyncio.Queue[str] = asyncio.Queue()
+        self.transcript_queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.prefetch_window = prefetch_window
         self.min_chunk_chars = min_chunk_chars
         self._chunk_parts: list[list[str]] = []
@@ -287,10 +295,10 @@ class JiyaSession:
             return
         loop = asyncio.get_running_loop()
         self.tts_cancel.set()
-        self._barge_deadline = loop.time() + BARGE_RESUME_SECONDS
+        self._barge_deadline = self._clock.now() + self.timings.barge_resume_s
         if self.prefetch_window is not None and not self.qa_mode:
             # resume at the interrupted chunk only if it had barely started, else the next one
-            elapsed = loop.time() - self._started_at
+            elapsed = self._clock.now() - self._started_at
             base = max(self._started_idx, 0)
             self.current_sentence_idx = base if elapsed < 2.5 else base + 1
         # tell the client to drop whatever it has buffered right now
@@ -324,7 +332,6 @@ class JiyaSession:
 
     async def _handle_command(self, intent: str) -> bool:
         """Short spoken commands that never need the Q&A model. True if handled."""
-        loop = asyncio.get_running_loop()
         if intent in (ACK, CONTINUE):
             if self.qa_mode:
                 return False  # nothing is playing; let the Q&A model reply naturally
@@ -332,7 +339,7 @@ class JiyaSession:
             self._barge_deadline = 0.0  # resume at once
             return True
         if intent == PAUSE:
-            self._paused_until = loop.time() + PAUSE_SECONDS
+            self._paused_until = self._clock.now() + self.timings.pause_s
             await self.send_json({"type": "paused"})
             await self._play_tts(self.phrases["pause_ack"])
             return True
@@ -357,7 +364,7 @@ class JiyaSession:
         """Client began playing sentence `index`."""
         if index > self._started_idx:
             self._started_idx = index
-            self._started_at = asyncio.get_running_loop().time()
+            self._started_at = self._clock.now()
 
     async def _handle_user_speech(self, transcript: str):
         if not transcript.strip() or self._is_echo(transcript):
@@ -412,7 +419,6 @@ class JiyaSession:
             )
             return
 
-        loop = asyncio.get_running_loop()
         if not self.script_sentences:
             self.script_sentences = self._split_script(self.briefing.script_text)
             await self.send_json(
@@ -429,14 +435,14 @@ class JiyaSession:
 
         while self.current_sentence_idx < len(self.script_sentences) and self.running:
             if self._answering:
-                await asyncio.sleep(0.1)
+                await self._clock.sleep(0.1)
                 continue
-            if loop.time() < self._paused_until:  # the user asked Jiya to wait and is talking
-                await asyncio.sleep(0.1)
+            if self._clock.now() < self._paused_until:  # the user asked Jiya to wait and is talking
+                await self._clock.sleep(0.1)
                 continue
             if self.tts_cancel.is_set():
-                if loop.time() < self._barge_deadline:
-                    await asyncio.sleep(0.1)
+                if self._clock.now() < self._barge_deadline:
+                    await self._clock.sleep(0.1)
                     continue
                 self.tts_cancel.clear()  # false alarm — nothing was said
                 if self.prefetch_window is not None:
@@ -446,7 +452,7 @@ class JiyaSession:
                 self.prefetch_window is not None
                 and idx - self._started_idx > self.prefetch_window
             ):
-                await asyncio.sleep(0.05)
+                await self._clock.sleep(0.05)
                 continue
 
             sentence = self.script_sentences[idx]
@@ -469,7 +475,7 @@ class JiyaSession:
                 while (
                     self.running and self._started_idx < len(self.script_sentences) - 1
                 ):
-                    await asyncio.sleep(0.1)
+                    await self._clock.sleep(0.1)
             self.qa_mode = True
             await self.send_json({"type": "briefing_done", "qa_mode": True})
             if self.user_id is None:  # legacy scripts carry no spoken closing line
@@ -479,10 +485,9 @@ class JiyaSession:
 
     async def _transcript_consumer(self):
         while self.running:
-            try:
-                text = await asyncio.wait_for(self.transcript_queue.get(), timeout=0.2)
-            except asyncio.TimeoutError:
-                continue
+            text = await self.transcript_queue.get()
+            if text is None:
+                break
             try:
                 await self._handle_user_speech(text)
             except asyncio.CancelledError:
@@ -534,7 +539,7 @@ class JiyaSession:
         self._briefing_task = asyncio.create_task(self._run_briefing())
         try:
             while self.running:
-                await asyncio.sleep(0.5)
+                await self._clock.sleep(0.5)
         finally:
             self.running = False
             await self.audio_queue.put(None)
@@ -550,6 +555,7 @@ class JiyaSession:
         self.running = False
         self.tts_cancel.set()
         await self.audio_queue.put(None)
+        await self.transcript_queue.put(None)
 
 
 class WebSocketTransport:
