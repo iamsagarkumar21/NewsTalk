@@ -55,3 +55,17 @@ def test_phone_hash_needs_a_secret(monkeypatch):
     monkeypatch.setattr(settings, "SESSION_SECRET", None)
     with pytest.raises(RuntimeError):
         phone_hash("+919876543210")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        # leading ASCII 9 (valid mobile prefix) then 9 non-ASCII digits
+        "9८७६५४३२१०",  # Devanagari
+        "9٨٧٦٥٤٣٢١٠",  # Arabic-Indic
+        "+91 9٨٧٦٥٤٣٢١٠",
+    ],
+)
+def test_rejects_non_ascii_digits(raw):
+    with pytest.raises(ValueError, match="valid"):
+        normalize_in_phone(raw)

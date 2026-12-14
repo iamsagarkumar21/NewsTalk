@@ -6,11 +6,12 @@ import re
 
 from newtalk.config import settings
 
-_IN_MOBILE = re.compile(r"^[6-9]\d{9}$")
+_NON_DIGIT = re.compile(r"[^0-9]")
+_IN_MOBILE = re.compile(r"^[6-9][0-9]{9}$")
 
 
 def normalize_in_phone(raw: str) -> str:
-    digits = re.sub(r"\D", "", raw or "")
+    digits = _NON_DIGIT.sub("", raw or "")
     if digits.startswith("0091"):
         digits = digits[4:]
     elif digits.startswith("91") and len(digits) == 12:
