@@ -4,7 +4,7 @@ import secrets
 from contextlib import contextmanager
 
 from sqlalchemy import create_engine, desc, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import joinedload, sessionmaker
 
 from newtalk.db.migrations import migrate
@@ -18,11 +18,13 @@ from newtalk.db.models import (
     ImportanceScore,
     InviteCode,
     NotificationChannel,
+    OtpChallenge,
     QALog,
     RawArticle,
     StoryCluster,
     StoryContext,
     StorySegment,
+    TrialLedger,
     User,
     UserMemory,
     UserProfile,
@@ -527,7 +529,7 @@ class NewTalkRepository:
                         return ("invalid", None)
                     if invite.user_id is not None:
                         return ("existing", invite.user_id)
-                    user = User(auth_provider="invite")
+                    user = User(auth_provider="invite", plan="owner")
                     session.add(user)
                     session.flush()
                     session.add(NotificationChannel(user_id=user.id))
@@ -562,6 +564,113 @@ class NewTalkRepository:
     def get_user_by_email(self, email: str) -> User | None:
         with self.session_scope() as session:
             return session.query(User).filter_by(email=email).first()
+
+    def get_user_by_phone(self, e164: str) -> User | None:
+        with self.session_scope() as session:
+            return session.query(User).filter_by(phone_e164=e164).first()
+
+    def get_or_create_phone_user(
+        self, e164: str, now: datetime.datetime
+    ) -> tuple[User, bool]:
+        for _ in range(3):
+            existing = self.get_user_by_phone(e164)
+            if existing is not None:
+                return existing, False
+            try:
+                with self.session_scope() as session:
+                    user = User(
+                        auth_provider="phone",
+                        phone_e164=e164,
+                        phone_verified_at=now,
+                        plan="trial",
+                    )
+                    session.add(user)
+                    session.flush()
+                    session.add(NotificationChannel(user_id=user.id, delivery_mode="phone"))
+                    return user, True
+            except (IntegrityError, OperationalError):
+                continue  # lost the race (or the file was briefly locked); the next loop returns the winner
+        raise RuntimeError("could not create phone user")
+
+    def start_trial(
+        self, user_id: int, now: datetime.datetime, days: int, phone_hash: str
+    ) -> bool:
+        with self.session_scope() as session:
+            user = session.get(User, user_id)
+            if user is None or user.trial_started_at is not None:
+                return False
+            if session.get(TrialLedger, phone_hash) is not None:
+                return False
+            session.add(TrialLedger(phone_hash=phone_hash, first_trial_at=now))
+            user.trial_started_at = now
+            user.trial_ends_at = now + datetime.timedelta(days=days)
+            return True
+
+    # --- OTP ---
+
+    def create_otp_challenge(
+        self,
+        phone: str,
+        code_hash: str,
+        ip: str | None,
+        now: datetime.datetime,
+        expires_at: datetime.datetime,
+    ) -> OtpChallenge:
+        with self.session_scope() as session:
+            session.query(OtpChallenge).filter(
+                OtpChallenge.phone_e164 == phone, OtpChallenge.consumed_at.is_(None)
+            ).update({OtpChallenge.consumed_at: now})
+            challenge = OtpChallenge(
+                phone_e164=phone,
+                code_hash=code_hash,
+                ip=ip,
+                created_at=now,
+                expires_at=expires_at,
+            )
+            session.add(challenge)
+            session.flush()
+            return challenge
+
+    def latest_otp(self, phone: str) -> OtpChallenge | None:
+        with self.session_scope() as session:
+            return (
+                session.query(OtpChallenge)
+                .filter_by(phone_e164=phone)
+                .order_by(OtpChallenge.id.desc())
+                .first()
+            )
+
+    def latest_open_otp(self, phone: str) -> OtpChallenge | None:
+        with self.session_scope() as session:
+            return (
+                session.query(OtpChallenge)
+                .filter(OtpChallenge.phone_e164 == phone, OtpChallenge.consumed_at.is_(None))
+                .order_by(OtpChallenge.id.desc())
+                .first()
+            )
+
+    def count_otp_sends(
+        self, *, phone: str | None = None, ip: str | None = None, since: datetime.datetime
+    ) -> int:
+        with self.session_scope() as session:
+            query = session.query(OtpChallenge).filter(OtpChallenge.created_at >= since)
+            if phone is not None:
+                query = query.filter(OtpChallenge.phone_e164 == phone)
+            if ip is not None:
+                query = query.filter(OtpChallenge.ip == ip)
+            return query.count()
+
+    def bump_otp_attempts(self, challenge_id: int) -> None:
+        with self.session_scope() as session:
+            challenge = session.get(OtpChallenge, challenge_id)
+            if challenge is not None:
+                challenge.attempts += 1
+
+    def consume_otp(self, challenge_id: int, now: datetime.datetime) -> None:
+        with self.session_scope() as session:
+            challenge = session.get(OtpChallenge, challenge_id)
+            if challenge is not None:
+                challenge.consumed_at = now
 
     def get_profile(self, user_id: int) -> UserProfile | None:
         with self.session_scope() as session:

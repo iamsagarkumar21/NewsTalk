@@ -148,12 +148,34 @@ def _migration_v3_per_user(engine: Engine):
             conn.execute(text("DROP TABLE user_memory_old"))
 
 
+def _migration_v4_phone_trial(engine: Engine):
+    """Phone identity + trial columns on users; owner and hand-invited testers are never trial-limited."""
+    with engine.begin() as conn:
+        cols = {r[1] for r in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
+        for col, ddl in [
+            ("phone_e164", "VARCHAR"),
+            ("phone_verified_at", "DATETIME"),
+            ("plan", "VARCHAR NOT NULL DEFAULT 'trial'"),
+            ("trial_started_at", "DATETIME"),
+            ("trial_ends_at", "DATETIME"),
+        ]:
+            if col not in cols:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
+        conn.execute(
+            text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_phone_e164 ON users(phone_e164)")
+        )
+        conn.execute(
+            text("UPDATE users SET plan = 'owner' WHERE id = 1 OR auth_provider IN ('owner', 'invite')")
+        )
+
+
 # ── migration registry ─────────────────────────────────────────────
 
 MIGRATIONS: list[tuple[int, str, Callable[[Engine], None]]] = [
     (1, "add_latest_article_at", _migration_v1_latest_article_at),
     (2, "event_model_v2", _migration_v2_event_model),
     (3, "per_user_scoping", _migration_v3_per_user),
+    (4, "phone_and_trial", _migration_v4_phone_trial),
 ]
 
 MIGRATIONS.sort(key=lambda m: m[0])
