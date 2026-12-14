@@ -595,16 +595,22 @@ class NewTalkRepository:
     def start_trial(
         self, user_id: int, now: datetime.datetime, days: int, phone_hash: str
     ) -> bool:
-        with self.session_scope() as session:
-            user = session.get(User, user_id)
-            if user is None or user.trial_started_at is not None:
-                return False
-            if session.get(TrialLedger, phone_hash) is not None:
-                return False
-            session.add(TrialLedger(phone_hash=phone_hash, first_trial_at=now))
-            user.trial_started_at = now
-            user.trial_ends_at = now + datetime.timedelta(days=days)
-            return True
+        try:
+            with self.session_scope() as session:
+                user = session.get(User, user_id)
+                if user is None or user.trial_started_at is not None:
+                    return False
+                if session.get(TrialLedger, phone_hash) is not None:
+                    # This number already had its trial: mark it spent so the UI reads 'expired'.
+                    user.trial_started_at = now
+                    user.trial_ends_at = now
+                    return False
+                session.add(TrialLedger(phone_hash=phone_hash, first_trial_at=now))
+                user.trial_started_at = now
+                user.trial_ends_at = now + datetime.timedelta(days=days)
+                return True
+        except IntegrityError:
+            return False  # concurrent double-start lost the ledger insert
 
     # --- OTP ---
 

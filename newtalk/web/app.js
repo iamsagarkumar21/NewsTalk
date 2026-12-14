@@ -599,7 +599,9 @@ function homeScreen() {
       location.href = r.call_path;
     } catch (err) { toast(err.message, true); callBtn.disabled = false; }
   });
-  frag.append(h("section", { class: "card" }, h("h2", {}, t("tryTitle")), h("p", { class: "hint" }, t("tryHint")), callBtn));
+  if (me.entitled) {
+    frag.append(h("section", { class: "card" }, h("h2", {}, t("tryTitle")), h("p", { class: "hint" }, t("tryHint")), callBtn));
+  }
 
   frag.append(callsCard());
 

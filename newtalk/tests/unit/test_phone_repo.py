@@ -116,3 +116,16 @@ def test_purge_otp_challenges_removes_only_old_rows(repo):
     assert repo.purge_otp_challenges(NOW - datetime.timedelta(hours=24)) == 1
     assert repo.latest_otp(PHONE) is None
     assert repo.latest_otp("+919000000001") is not None
+
+
+def test_ledger_blocked_signup_is_marked_expired_and_regrant_is_stable(repo):
+    first, _ = repo.get_or_create_phone_user(PHONE, NOW)
+    assert repo.start_trial(first.id, NOW, 5, "h1") is True
+    repo.delete_user(first.id)
+    again, _ = repo.get_or_create_phone_user(PHONE, NOW)
+    later = NOW + datetime.timedelta(days=1)
+    assert repo.start_trial(again.id, later, 5, "h1") is False
+    u = repo.get_user(again.id)
+    assert u.trial_started_at == later and u.trial_ends_at == later  # reads 'expired'
+    assert repo.start_trial(again.id, later + datetime.timedelta(days=1), 5, "h1") is False
+    assert repo.get_user(again.id).trial_ends_at == later

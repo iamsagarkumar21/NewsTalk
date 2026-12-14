@@ -287,6 +287,13 @@ if WEB_DIR.exists():
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    from newtalk.auth.config_check import check_production_config
+
+    try:
+        check_production_config()
+    except RuntimeError as exc:
+        logger.error("Refusing to start: %s", exc)
+        raise SystemExit(1) from None
     get_repo()
     _schedule_jobs()
     _start_telegram_poller()

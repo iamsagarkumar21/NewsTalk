@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import functools
 import json
+import logging
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -21,7 +22,7 @@ from newtalk.api.security import (
     require_user,
     sign_session,
 )
-from newtalk.auth.otp import OtpError, request_otp, verify_otp
+from newtalk.auth.otp import RESEND_COOLDOWN, OtpError, request_otp, verify_otp
 from newtalk.auth.phone import mask_phone, normalize_in_phone, phone_hash
 from newtalk.auth.sms import get_sms_provider
 from newtalk.config import settings
@@ -38,6 +39,8 @@ from newtalk.db.repository import NewTalkRepository
 
 router = APIRouter(prefix="/api")
 
+logger = logging.getLogger(__name__)
+
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 
@@ -48,7 +51,11 @@ def _cached_sms_provider():
 
 
 def get_sms():
-    return _cached_sms_provider()
+    try:
+        return _cached_sms_provider()
+    except RuntimeError as exc:
+        logger.error("SMS provider misconfigured: %s", exc)
+        raise HTTPException(status_code=503, detail="Sign-in is temporarily unavailable") from None
 
 
 class PhoneIn(BaseModel):
@@ -60,9 +67,16 @@ class VerifyIn(PhoneIn):
 
 
 def _client_ip(request: Request) -> str:
+    """CF-Connecting-IP, else the right-most X-Forwarded-For hop (the one our proxy appended;
+    earlier entries are client-controlled), else the socket peer."""
+    cf = request.headers.get("cf-connecting-ip", "").strip()
+    if cf:
+        return cf
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        last = forwarded.split(",")[-1].strip()
+        if last:
+            return last
     return request.client.host if request.client else "unknown"
 
 
@@ -234,7 +248,7 @@ def otp_request(
         status = {"cooldown": 429, "rate_limited": 429, "sms_failed": 502}.get(err.code, 400)
         headers = {"Retry-After": str(err.retry_after)} if err.retry_after else None
         raise HTTPException(status_code=status, detail=err.message, headers=headers) from None
-    return {"sent": True, "retry_after": 30}
+    return {"sent": True, "retry_after": int(RESEND_COOLDOWN.total_seconds())}
 
 
 @router.post("/auth/otp/verify")
@@ -279,8 +293,7 @@ def sign_in(
 ):
     if not settings.ALLOW_INVITE_LOGIN:
         raise HTTPException(status_code=404, detail="Not found")
-    client = request.client.host if request.client else "unknown"
-    if not login_limiter.hit(client):
+    if not login_limiter.hit(_client_ip(request)):
         raise HTTPException(
             status_code=429, detail="Too many attempts. Try again later."
         )
@@ -414,6 +427,11 @@ def call_me_now(user=Depends(require_user), repo: NewTalkRepository = Depends(ge
     """Test call: prepares a briefing now, returns a single-use token for the call page."""
     from newtalk.scheduler.ring import start_test_call
 
+    if not is_entitled(user, datetime.datetime.utcnow()):
+        raise HTTPException(
+            status_code=403,
+            detail="Your free trial isn't active, so test calls are unavailable.",
+        )
     result = start_test_call(user.id, repo, client=None)
     if result.get("error"):
         status = 429 if "3 test calls" in result["error"] else 409

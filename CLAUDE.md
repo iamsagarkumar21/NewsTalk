@@ -71,7 +71,8 @@ Optional: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_
 Users sign in at `/app/` with their **phone number + SMS OTP** (India, +91), complete a 3-step onboarding
 (name, topics/free text, call time and language `en`/`hinglish`/`hi`) and consent; consent starts a
 **5-day free trial** (one trial per phone, enforced through a hashed-phone ledger that survives account
-deletion). Invite-code login remains for testers only (`ALLOW_INVITE_LOGIN=1`). Telegram is a leftover
+deletion; a number already in the ledger reads as an expired trial). Invite-code login remains for testers only
+(`ALLOW_INVITE_LOGIN=1`, API/scripts via `POST /api/session`; the SPA is phone-only). Telegram is a leftover
 delivery channel removed in Part 4. Everything runs in one process
 (`python3 -m newtalk.scheduler.daily_job`, port 8000): dashboard (`newtalk/web/`), API
 (`newtalk/api/routes.py`), scheduler, Telegram poller and the call WebSocket `/ws/call`.
