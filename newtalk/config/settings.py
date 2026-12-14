@@ -43,6 +43,12 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_BOT_USERNAME = os.getenv("TELEGRAM_BOT_USERNAME")
 SESSION_SECRET = os.getenv("SESSION_SECRET")
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY")
+PHONE_HASH_PEPPER = os.getenv("PHONE_HASH_PEPPER")
+APP_ENV = os.getenv("APP_ENV", "development")  # "production" forbids the console SMS provider
+ALLOW_INVITE_LOGIN = os.getenv("ALLOW_INVITE_LOGIN", "1") == "1"
+SMS_PROVIDER = os.getenv("SMS_PROVIDER", "console")  # console | msg91
+MSG91_AUTHKEY = os.getenv("MSG91_AUTHKEY")
+MSG91_OTP_TEMPLATE_ID = os.getenv("MSG91_OTP_TEMPLATE_ID")
 
 # DB Configuration
 _DEFAULT_DB = f"sqlite:///{BASE_DIR}/db/newtalk.db"
