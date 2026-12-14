@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 _HERE = Path(__file__).resolve().parent.parent  # newtalk/
 for _p in [_HERE / ".env", _HERE.parent / ".env"]:
     if _p.exists():
-        load_dotenv(dotenv_path=_p, override=True)
+        load_dotenv(dotenv_path=_p, override=False)
         break
 
 CONFIG_PATH = Path(__file__).resolve().parent / "llm_config.yaml"

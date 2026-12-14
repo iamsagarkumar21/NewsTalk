@@ -31,7 +31,7 @@ from dotenv import load_dotenv
 for _p in [Path(__file__).resolve().parent.parent / ".env",
            Path(__file__).resolve().parent.parent.parent / ".env"]:
     if _p.exists():
-        load_dotenv(dotenv_path=_p, override=True)
+        load_dotenv(dotenv_path=_p, override=False)
         break
 
 import websockets

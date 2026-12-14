@@ -14,7 +14,7 @@ def _load_env():
     ]
     for p in candidates:
         if p.exists():
-            load_dotenv(dotenv_path=p, override=True)
+            load_dotenv(dotenv_path=p, override=False)
             return  # Stop at first found
 
 _load_env()
