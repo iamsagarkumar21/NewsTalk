@@ -11,6 +11,7 @@ import logging
 from typing import Callable
 from zoneinfo import ZoneInfo
 
+from newtalk.accounts.entitlement import is_entitled
 from newtalk.api.security import issue_call_token
 from newtalk.composer.user_briefing import assemble_user_briefing
 from newtalk.db.repository import NewTalkRepository
@@ -136,6 +137,9 @@ def tick(
         if not profile.call_time:
             continue
         uid = profile.user_id
+        user = repo.get_user(uid)
+        if user is None or not is_entitled(user, _naive_utc(now)):
+            continue
         try:
             tz = ZoneInfo(profile.timezone)
             hour, minute = (int(x) for x in profile.call_time.split(":"))

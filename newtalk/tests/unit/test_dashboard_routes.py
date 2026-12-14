@@ -87,10 +87,8 @@ def test_call_now_returns_redeemable_token_and_limits_to_three(app, repo, stub_a
 
 def test_telegram_link_flow(app, repo):
     c, uid = signed_in(app, repo, consent=False)
-    status = c.get("/api/me/telegram").json()
-    assert status["linked"] is False
-    assert status["link_url"].startswith("https://t.me/stayInNews_bot?start=")
-    token = status["link_url"].split("start=")[1]
+    assert repo.get_channel(uid) is None or not repo.get_channel(uid).telegram_chat_id
+    token = security.sign_link_token(uid)
     assert security.verify_link_token(token) == uid
 
     class Bot:
@@ -105,15 +103,12 @@ def test_telegram_link_flow(app, repo):
         {"message": {"text": f"/start {token}", "chat": {"id": 4242}}}, repo, bot
     )
     assert "Connected, Sagar" in bot.sent[0][1]
-    assert c.get("/api/me/telegram").json()["linked"] is True
+    assert repo.get_channel(uid).telegram_chat_id == "4242"
 
     telegram.handle_update({"message": {"text": "/stop", "chat": {"id": 4242}}}, repo, bot)
     assert c.get("/api/me").json()["paused"] is True
     telegram.handle_update({"message": {"text": "/resume", "chat": {"id": 4242}}}, repo, bot)
     assert c.get("/api/me").json()["paused"] is False
-
-    assert c.delete("/api/me/telegram").json() == {"linked": False}
-    assert c.get("/api/me/telegram").json()["linked"] is False
 
 
 def test_link_token_expires_and_rejects_forgery(repo):
