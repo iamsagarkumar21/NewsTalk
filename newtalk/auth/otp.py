@@ -4,6 +4,7 @@ import datetime
 import hashlib
 import hmac
 import secrets
+import threading
 
 from newtalk.auth.sms import SmsError, SmsProvider
 from newtalk.config import settings
@@ -15,6 +16,8 @@ MAX_ATTEMPTS = 5
 MAX_SENDS_PER_PHONE_HOUR = 3
 MAX_SENDS_PER_IP_HOUR = 10
 _HOUR = datetime.timedelta(hours=1)
+# Single-process deployment: serialises check+create so parallel requests can't beat the caps.
+_request_lock = threading.Lock()
 
 
 class OtpError(Exception):
@@ -44,18 +47,18 @@ def request_otp(
     now: datetime.datetime | None = None,
 ) -> None:
     now = now or _utcnow()
-    last = repo.latest_otp(phone_e164)
-    if last is not None and now - last.created_at < RESEND_COOLDOWN:
-        wait = int((RESEND_COOLDOWN - (now - last.created_at)).total_seconds()) + 1
-        raise OtpError("cooldown", f"Please wait {wait}s before asking for another code.", wait)
-    since = now - _HOUR
-    if repo.count_otp_sends(phone=phone_e164, since=since) >= MAX_SENDS_PER_PHONE_HOUR or (
-        ip and repo.count_otp_sends(ip=ip, since=since) >= MAX_SENDS_PER_IP_HOUR
-    ):
-        raise OtpError("rate_limited", "Too many codes requested. Try again in an hour.", 3600)
-
     code = f"{secrets.randbelow(10**6):06d}"
-    repo.create_otp_challenge(phone_e164, _code_hash(phone_e164, code), ip, now, now + OTP_TTL)
+    with _request_lock:
+        last = repo.latest_otp(phone_e164)
+        if last is not None and now - last.created_at < RESEND_COOLDOWN:
+            wait = int((RESEND_COOLDOWN - (now - last.created_at)).total_seconds()) + 1
+            raise OtpError("cooldown", f"Please wait {wait}s before asking for another code.", wait)
+        since = now - _HOUR
+        if repo.count_otp_sends(phone=phone_e164, since=since) >= MAX_SENDS_PER_PHONE_HOUR or (
+            ip and repo.count_otp_sends(ip=ip, since=since) >= MAX_SENDS_PER_IP_HOUR
+        ):
+            raise OtpError("rate_limited", "Too many codes requested. Try again in an hour.", 3600)
+        repo.create_otp_challenge(phone_e164, _code_hash(phone_e164, code), ip, now, now + OTP_TTL)
     try:
         sms.send_otp(phone_e164, code)
     except SmsError:
@@ -74,9 +77,9 @@ def verify_otp(
         raise OtpError("invalid", "That code isn't right. Request a new one.")
     if challenge.expires_at <= now:
         raise OtpError("expired", "That code has expired. Request a new one.")
-    if challenge.attempts >= MAX_ATTEMPTS:
+    if not repo.claim_otp_attempt(challenge.id, MAX_ATTEMPTS):
         raise OtpError("too_many_attempts", "Too many wrong tries. Request a new code.")
     if not hmac.compare_digest(challenge.code_hash, _code_hash(phone_e164, (code or "").strip())):
-        repo.bump_otp_attempts(challenge.id)
         raise OtpError("invalid", "That code isn't right. Check the SMS and try again.")
-    repo.consume_otp(challenge.id, now)
+    if not repo.consume_otp_once(challenge.id, now):
+        raise OtpError("invalid", "That code isn't right. Request a new one.")

@@ -660,19 +660,34 @@ class NewTalkRepository:
                 query = query.filter(OtpChallenge.ip == ip)
             return query.count()
 
-    def bump_otp_attempts(self, challenge_id: int) -> None:
+    def claim_otp_attempt(self, challenge_id: int, max_attempts: int) -> bool:
+        """Atomically take one guess on an open challenge; False when none is left."""
         with self.session_scope() as session:
-            session.execute(
+            result = session.execute(
                 update(OtpChallenge)
-                .where(OtpChallenge.id == challenge_id)
+                .where(
+                    OtpChallenge.id == challenge_id,
+                    OtpChallenge.consumed_at.is_(None),
+                    OtpChallenge.attempts < max_attempts,
+                )
                 .values(attempts=OtpChallenge.attempts + 1)
             )
+            return result.rowcount == 1
 
-    def consume_otp(self, challenge_id: int, now: datetime.datetime) -> None:
+    def consume_otp_once(self, challenge_id: int, now: datetime.datetime) -> bool:
+        """Atomically mark the challenge used; only one caller ever gets True."""
         with self.session_scope() as session:
-            challenge = session.get(OtpChallenge, challenge_id)
-            if challenge is not None:
-                challenge.consumed_at = now
+            result = session.execute(
+                update(OtpChallenge)
+                .where(OtpChallenge.id == challenge_id, OtpChallenge.consumed_at.is_(None))
+                .values(consumed_at=now)
+            )
+            return result.rowcount == 1
+
+    def purge_otp_challenges(self, older_than: datetime.datetime) -> int:
+        """Delete challenges (plaintext phone + IP) created before `older_than`."""
+        with self.session_scope() as session:
+            return session.query(OtpChallenge).filter(OtpChallenge.created_at < older_than).delete()
 
     def get_profile(self, user_id: int) -> UserProfile | None:
         with self.session_scope() as session:

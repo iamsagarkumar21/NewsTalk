@@ -54,9 +54,9 @@ def test_otp_challenge_lifecycle(repo):
     c1 = repo.create_otp_challenge(PHONE, "hash1", "1.2.3.4", NOW, NOW + datetime.timedelta(minutes=5))
     c2 = repo.create_otp_challenge(PHONE, "hash2", "1.2.3.4", NOW, NOW + datetime.timedelta(minutes=5))
     assert repo.latest_open_otp(PHONE).id == c2.id  # c1 was superseded
-    repo.bump_otp_attempts(c2.id)
+    assert repo.claim_otp_attempt(c2.id, 5) is True
     assert repo.latest_open_otp(PHONE).attempts == 1
-    repo.consume_otp(c2.id, NOW)
+    assert repo.consume_otp_once(c2.id, NOW) is True
     assert repo.latest_open_otp(PHONE) is None
     assert repo.latest_otp(PHONE).id == c2.id
     hour = NOW - datetime.timedelta(hours=1)
@@ -107,3 +107,12 @@ def test_pre_v4_db_is_migrated(tmp_path):
     assert repo.get_user(1).plan == "owner"
     assert repo.get_user(2).plan == "owner"
     assert repo.get_user(3).plan == "trial"
+
+
+def test_purge_otp_challenges_removes_only_old_rows(repo):
+    old = NOW - datetime.timedelta(hours=30)
+    repo.create_otp_challenge(PHONE, "old", "1.2.3.4", old, old + datetime.timedelta(minutes=5))
+    repo.create_otp_challenge("+919000000001", "new", "1.2.3.4", NOW, NOW + datetime.timedelta(minutes=5))
+    assert repo.purge_otp_challenges(NOW - datetime.timedelta(hours=24)) == 1
+    assert repo.latest_otp(PHONE) is None
+    assert repo.latest_otp("+919000000001") is not None

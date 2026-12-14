@@ -112,12 +112,76 @@ def test_sms_failure_surfaces_and_still_counts(repo):
     assert repo.count_otp_sends(phone=PHONE, since=T0 - sec(1)) == 1
 
 
-def test_bump_otp_attempts_is_an_atomic_increment(repo):
-    now = T0
-    repo.create_otp_challenge(PHONE, "h", "1.1.1.1", now, now + otp.OTP_TTL)
+def test_claim_otp_attempt_is_capped_and_atomic(repo):
+    repo.create_otp_challenge(PHONE, "h", "1.1.1.1", T0, T0 + otp.OTP_TTL)
     cid = repo.latest_open_otp(PHONE).id
-    # a stale in-memory copy must not cause lost updates
-    for _ in range(3):
-        repo.bump_otp_attempts(cid)
+    results = [repo.claim_otp_attempt(cid, 3) for _ in range(5)]
+    assert results == [True, True, True, False, False]
     assert repo.latest_open_otp(PHONE).attempts == 3
-    repo.bump_otp_attempts(999999)  # unknown id is a no-op
+    assert repo.claim_otp_attempt(999999, 3) is False  # unknown id
+
+
+def test_consume_otp_once_only_succeeds_once(repo):
+    repo.create_otp_challenge(PHONE, "h", "1.1.1.1", T0, T0 + otp.OTP_TTL)
+    cid = repo.latest_open_otp(PHONE).id
+    assert repo.consume_otp_once(cid, T0) is True
+    assert repo.consume_otp_once(cid, T0) is False
+    assert repo.claim_otp_attempt(cid, 5) is False  # consumed challenges take no attempts
+
+
+def test_correct_code_on_fifth_attempt_still_works(repo):
+    sms = ConsoleSmsProvider()
+    otp.request_otp(repo, sms, PHONE, "1.1.1.1", T0)
+    right = sms.sent[-1][1]
+    wrong = "000000" if right != "000000" else "111111"
+    for _ in range(otp.MAX_ATTEMPTS - 1):
+        with pytest.raises(otp.OtpError):
+            otp.verify_otp(repo, PHONE, wrong, T0 + sec(5))
+    otp.verify_otp(repo, PHONE, right, T0 + sec(6))
+
+
+# --- concurrency regressions (file-backed SQLite, real threads) ---
+
+from concurrent.futures import ThreadPoolExecutor
+
+
+def _run_parallel(fn, n):
+    def call(_):
+        try:
+            return fn()
+        except otp.OtpError as err:
+            return err
+
+    with ThreadPoolExecutor(max_workers=n) as pool:
+        return list(pool.map(call, range(n)))
+
+
+def test_parallel_request_otp_respects_cooldown_and_hourly_cap(repo):
+    sms = ConsoleSmsProvider()
+    results = _run_parallel(lambda: otp.request_otp(repo, sms, PHONE, "1.1.1.1", T0), 40)
+    assert len(sms.sent) <= otp.MAX_SENDS_PER_PHONE_HOUR
+    assert len(sms.sent) == 1  # identical timestamps: everything after the first is inside the cooldown
+    assert repo.count_otp_sends(phone=PHONE, since=T0 - sec(1)) == 1
+    assert sum(1 for r in results if r is None) == 1
+
+
+def test_parallel_wrong_guesses_never_exceed_attempt_cap(repo):
+    sms = ConsoleSmsProvider()
+    otp.request_otp(repo, sms, PHONE, "1.1.1.1", T0)
+    right = sms.sent[-1][1]
+    wrong = "000000" if right != "000000" else "111111"
+    results = _run_parallel(lambda: otp.verify_otp(repo, PHONE, wrong, T0 + sec(5)), 40)
+    invalid = [r for r in results if isinstance(r, otp.OtpError) and r.code == "invalid"]
+    assert len(invalid) <= otp.MAX_ATTEMPTS
+    assert repo.latest_open_otp(PHONE).attempts == otp.MAX_ATTEMPTS
+    with pytest.raises(otp.OtpError) as exc:
+        otp.verify_otp(repo, PHONE, right, T0 + sec(6))
+    assert exc.value.code == "too_many_attempts"
+
+
+def test_parallel_correct_verifies_succeed_exactly_once(repo):
+    sms = ConsoleSmsProvider()
+    otp.request_otp(repo, sms, PHONE, "1.1.1.1", T0)
+    right = sms.sent[-1][1]
+    results = _run_parallel(lambda: otp.verify_otp(repo, PHONE, right, T0 + sec(5)), 10)
+    assert sum(1 for r in results if r is None) == 1

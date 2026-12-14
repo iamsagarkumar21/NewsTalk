@@ -13,6 +13,7 @@ Usage:
 """
 from __future__ import annotations
 
+import datetime
 import logging
 from pathlib import Path
 
@@ -218,7 +219,11 @@ def _run_ring_tick():
 
 def _run_retention():
     try:
-        logger.info("Retention purge: %s", get_repo().purge_user_history(older_than_days=30))
+        repo = get_repo()
+        logger.info("Retention purge: %s", repo.purge_user_history(older_than_days=30))
+        # OTP challenges hold plaintext phone + IP; rate-limit windows are 1 h, so keep 24 h.
+        cutoff = datetime.datetime.utcnow() - datetime.timedelta(hours=24)
+        logger.info("OTP challenges purged: %d", repo.purge_otp_challenges(cutoff))
     except Exception:
         logger.exception("Retention purge failed")
 
