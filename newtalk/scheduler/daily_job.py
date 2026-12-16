@@ -32,7 +32,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
@@ -53,6 +53,7 @@ from newtalk.voice.browser_call import router as call_router
 logger = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+LANDING_DIR = Path(__file__).resolve().parent.parent / "landing"
 
 app = FastAPI(title="NewsTalk Orchestrator")
 app.include_router(dashboard_router)
@@ -61,13 +62,37 @@ scheduler = BackgroundScheduler()
 _stop_telegram = threading.Event()
 
 
+# Everything under these first path segments belongs to the product, not the public landing page.
+_NON_LANDING_SEGMENTS = frozenset({
+    "app", "api", "ws", "health", "pipeline", "call", "briefing", "telephony", "docs", "openapi.json",
+})
+LANDING_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+_LANDING_LONG_CACHE = ("/audio/", ".css", ".js", ".woff2")
+
+
+def _first_segment(path: str) -> str:
+    return path.lstrip("/").split("/", 1)[0]
+
+
+def _landing_cache_control(path: str) -> str:
+    if path.startswith(_LANDING_LONG_CACHE[0]) or path.endswith(_LANDING_LONG_CACHE[1:]):
+        return "public, max-age=86400, immutable"
+    return "public, max-age=300"
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("Permissions-Policy", "microphone=(self), camera=()")
-    if request.url.path.startswith("/app"):
+    path = request.url.path
+    segment = _first_segment(path)
+    if segment == "app":
         response.headers["Cache-Control"] = "no-cache"
         response.headers.setdefault(
             "Content-Security-Policy",
@@ -75,6 +100,10 @@ async def security_headers(request: Request, call_next):
             "connect-src 'self' wss: ws:; media-src 'self' blob:; img-src 'self' data:; "
             "frame-ancestors 'none'",
         )
+    elif segment not in _NON_LANDING_SEGMENTS:
+        response.headers.setdefault("Content-Security-Policy", LANDING_CSP)
+        if response.status_code == 200:
+            response.headers.setdefault("Cache-Control", _landing_cache_control(path))
     return response
 
 # Pipeline config — read from freshness_config.yaml (tunable)
@@ -276,13 +305,12 @@ def _start_telegram_poller():
     logger.info("Telegram poller started")
 
 
-@app.get("/", include_in_schema=False)
-def root():
-    return RedirectResponse("/app/")
-
-
 if WEB_DIR.exists():
     app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="app")
+
+# Must stay the last mount: it is a catch-all, so every API/WS route registered above wins.
+if LANDING_DIR.exists():
+    app.mount("/", StaticFiles(directory=LANDING_DIR, html=True), name="landing")
 
 
 def main():
