@@ -422,16 +422,41 @@ def create_invites(body: InvitesIn, repo: NewTalkRepository = Depends(get_repo))
     return {"codes": codes}
 
 
+_telephony_cache = None
+
+
+def get_telephony_dep():
+    """The configured phone provider, or None. Overridable in tests."""
+    global _telephony_cache
+    if _telephony_cache is None:
+        from newtalk.telephony.exotel import get_telephony
+
+        _telephony_cache = get_telephony()
+    return _telephony_cache
+
+
 @router.post("/me/call")
-def call_me_now(user=Depends(require_user), repo: NewTalkRepository = Depends(get_repo)):
-    """Test call: prepares a briefing now, returns a single-use token for the call page."""
-    from newtalk.scheduler.ring import start_browser_test_call
+def call_me_now(
+    user=Depends(require_user),
+    repo: NewTalkRepository = Depends(get_repo),
+    telephony=Depends(get_telephony_dep),
+):
+    """'Call me now': rings the user's verified phone (dev-only browser call when no provider is set)."""
+    from newtalk.scheduler.ring import start_browser_test_call, start_test_call
 
     if not is_entitled(user, datetime.datetime.utcnow()):
         raise HTTPException(
             status_code=403,
             detail="Your free trial isn't active, so test calls are unavailable.",
         )
+    if telephony is not None:
+        result = start_test_call(user.id, repo, telephony)
+        if result.get("error"):
+            status = 429 if "used today's test calls" in result["error"] else 409
+            raise HTTPException(status_code=status, detail=result["error"])
+        return {"status": "dialing"}
+    if not settings.ALLOW_BROWSER_CALL:
+        raise HTTPException(status_code=503, detail="Phone calls are not enabled")
     result = start_browser_test_call(user.id, repo)
     if result.get("error"):
         status = 429 if "3 test calls" in result["error"] else 409

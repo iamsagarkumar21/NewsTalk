@@ -128,6 +128,8 @@ const I18N = {
     tryTitle: "Try it now",
     tryHint: "Get a briefing right away. You can do this 3 times a day.",
     callNow: "Call me now",
+    callRinging: "Your phone will ring in a few seconds — pick up!",
+    pausedBanner: "Calls are paused.",
     recentTitle: "Recent calls",
     none: "Nothing yet.",
     privacyTitle: "Privacy",
@@ -197,6 +199,8 @@ const I18N = {
     tryTitle: "अभी आज़माएँ",
     tryHint: "तुरंत ब्रीफ़िंग पाइए। दिन में 3 बार कर सकते हैं।",
     callNow: "अभी कॉल करो",
+    callRinging: "कुछ ही सेकंड में आपका फ़ोन बजेगा — उठाइए!",
+    pausedBanner: "कॉल रुकी हुई हैं।",
     recentTitle: "हाल की कॉल",
     none: "अभी कुछ नहीं।",
     privacyTitle: "प्राइवेसी",
@@ -476,7 +480,7 @@ function onboardingStep(n) {
     state.capture();
     state.errs = {};
     const tv = draft.call_time || "";
-    if (!tv || tv < "07:00" || tv > "21:00") { state.errs.call_time = t("timeRange"); render(); return; }
+    if (!tv || tv < "07:00" || tv >= "21:00") { state.errs.call_time = t("timeRange"); render(); return; }
     if (!consent.checked) { state.errs.consent = t("needConsent"); render(); return; }
     startBtn.disabled = true;
     try { await finishOnboarding(draft); }
@@ -550,6 +554,13 @@ function homeScreen() {
 
   const banner = trialBanner(me.trial);
   if (banner) frag.append(banner);
+  if (me.paused && me.entitled) {
+    frag.append(h("section", { class: "card banner" },
+      h("span", {}, t("pausedBanner") + " "),
+      h("button", { class: "ghost", type: "button", onclick: async () => {
+        try { state.me = await api("POST", "/me/pause", { paused: false }); render(); } catch (err) { toast(err.message, true); }
+      } }, t("resume"))));
+  }
 
   frag.append(h("section", { class: "card" },
     h("h2", {}, nextCallLine(me)),
@@ -596,7 +607,12 @@ function homeScreen() {
     callBtn.disabled = true;
     try {
       const r = await api("POST", "/me/call");
-      location.href = r.call_path;
+      if (r.call_path && new URLSearchParams(location.search).get("devcall") === "1") {
+        location.href = r.call_path;  // dev-only browser call
+        return;
+      }
+      toast(t("callRinging"));
+      setTimeout(() => { callBtn.disabled = false; }, 60000);
     } catch (err) { toast(err.message, true); callBtn.disabled = false; }
   });
   if (me.entitled) {

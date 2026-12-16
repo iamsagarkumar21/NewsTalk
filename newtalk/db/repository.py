@@ -863,6 +863,30 @@ class NewTalkRepository:
                 .first()
             )
 
+    def list_trial_ended_unnotified(self, now: datetime.datetime) -> list[User]:
+        """Verified trial users whose trial really ran (not ledger-blocked) and has ended, not yet told."""
+        with self.session_scope() as session:
+            return (
+                session.query(User)
+                .filter(
+                    User.plan == "trial",
+                    User.phone_e164.isnot(None),
+                    User.phone_verified_at.isnot(None),
+                    User.trial_started_at.isnot(None),
+                    User.trial_ends_at.isnot(None),
+                    User.trial_ends_at <= now,
+                    User.trial_ends_at > User.trial_started_at,
+                    User.trial_end_notified_at.is_(None),
+                )
+                .all()
+            )
+
+    def mark_trial_end_notified(self, user_id: int, now: datetime.datetime) -> None:
+        with self.session_scope() as session:
+            user = session.get(User, user_id)
+            if user is not None:
+                user.trial_end_notified_at = now
+
     def get_attempt(self, attempt_id: int) -> CallAttempt | None:
         with self.session_scope() as session:
             return session.get(CallAttempt, attempt_id)

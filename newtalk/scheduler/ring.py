@@ -170,6 +170,24 @@ def start_browser_test_call(
     }
 
 
+def notify_trial_ended(repo: NewTalkRepository, sms, now: datetime.datetime | None = None) -> int:
+    """Send the one-off 'trial ended' SMS. Marked before sending so a failure never repeats it."""
+    if sms is None:
+        return 0
+    now_naive = _naive_utc(now or datetime.datetime.now(datetime.timezone.utc))
+    sent = 0
+    for user in repo.list_trial_ended_unnotified(now_naive):
+        repo.mark_trial_end_notified(user.id, now_naive)
+        profile = repo.get_profile(user.id)
+        name = profile.call_name if profile and profile.call_name else ""
+        try:
+            sms.send_notice(user.phone_e164, "trial_ended", {"name": name})
+            sent += 1
+        except Exception as exc:
+            logger.warning("Trial-ended SMS failed for user %d: %s", user.id, type(exc).__name__)
+    return sent
+
+
 def tick(
     repo: NewTalkRepository,
     now: datetime.datetime | None = None,
@@ -339,6 +357,7 @@ def tick(
                         note.id, status="failed", detail=type(exc).__name__
                     )
 
+    notify_trial_ended(repo, sms, now)
     if any(stats.values()):
         logger.info("Ring tick: %s", stats)
     return stats

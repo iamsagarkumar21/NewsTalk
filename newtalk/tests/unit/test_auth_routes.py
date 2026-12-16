@@ -148,6 +148,7 @@ def stub_assemble(monkeypatch):
         return {"briefing_id": b.id, "story_count": 2}
 
     monkeypatch.setattr(ring, "assemble_user_briefing", fake)
+    monkeypatch.setattr(settings, "ALLOW_BROWSER_CALL", True)  # legacy browser flow is dev-only
 
 
 def _onboard(client, sms):
