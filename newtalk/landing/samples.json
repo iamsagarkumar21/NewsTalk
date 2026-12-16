@@ -1,0 +1,196 @@
+{
+ "hero": {
+  "en": {
+   "audio": "audio/hero-en.mp3",
+   "sentences": [
+    {
+     "t": 0.0,
+     "text": "Good morning Asha. Here's your five minutes.",
+     "tags": []
+    },
+    {
+     "t": 4.32,
+     "text": "Sensex slipped about two hundred points as foreign investors sold IT stocks.",
+     "tags": [
+      "Markets"
+     ]
+    },
+    {
+     "t": 10.06,
+     "text": "India won the first T20 by six wickets.",
+     "tags": [
+      "Cricket"
+     ]
+    },
+    {
+     "t": 13.68,
+     "text": "New rule: companies must label AI-made content.",
+     "tags": [
+      "Tech"
+     ]
+    }
+   ],
+   "duration": 18.0
+  },
+  "hinglish": {
+   "audio": "audio/hero-hinglish.mp3",
+   "sentences": [
+    {
+     "t": 0.0,
+     "text": "Good morning Asha। आपके पाँच minute शुरू।",
+     "tags": []
+    },
+    {
+     "t": 4.61,
+     "text": "Sensex करीब दो सौ points गिरा, IT stocks पर दबाव रहा।",
+     "tags": [
+      "Markets"
+     ]
+    },
+    {
+     "t": 9.79,
+     "text": "Cricket में India ने पहला T20 छह wickets से जीता।",
+     "tags": [
+      "Cricket"
+     ]
+    },
+    {
+     "t": 14.18,
+     "text": "नया नियम: AI से बने content पर label लगाना होगा।",
+     "tags": [
+      "Tech"
+     ]
+    }
+   ],
+   "duration": 19.0
+  }
+ },
+ "topics": {
+  "tech": {
+   "label": {
+    "en": "Tech",
+    "hinglish": "Tech"
+   },
+   "line": {
+    "en": "A new AI model can now draft code reviews in seconds, and developers are testing it this week.",
+    "hinglish": "एक नया AI model अब seconds में code review लिख सकता है, और developers इस हफ्ते इसे test कर रहे हैं।"
+   },
+   "audio": {
+    "en": "audio/topic-tech-en.mp3",
+    "hinglish": "audio/topic-tech-hinglish.mp3"
+   }
+  },
+  "markets": {
+   "label": {
+    "en": "Markets",
+    "hinglish": "Market"
+   },
+   "line": {
+    "en": "Nifty ended near its day's high, led by banks, while IT stocks stayed under pressure.",
+    "hinglish": "Nifty दिन के high के पास बंद हुआ, banks ने साथ दिया, लेकिन IT stocks पर दबाव रहा।"
+   },
+   "audio": {
+    "en": "audio/topic-markets-en.mp3",
+    "hinglish": "audio/topic-markets-hinglish.mp3"
+   }
+  },
+  "economy": {
+   "label": {
+    "en": "Economy",
+    "hinglish": "Economy"
+   },
+   "line": {
+    "en": "Retail inflation eased a little last month, which could give the RBI more room on rates.",
+    "hinglish": "पिछले महीने retail inflation थोड़ी कम हुई, जिससे RBI को rates पर थोड़ी और गुंजाइश मिल सकती है।"
+   },
+   "audio": {
+    "en": "audio/topic-economy-en.mp3",
+    "hinglish": "audio/topic-economy-hinglish.mp3"
+   }
+  },
+  "politics": {
+   "label": {
+    "en": "Politics",
+    "hinglish": "Politics"
+   },
+   "line": {
+    "en": "Parliament's session opens with a new bill on digital privacy at the top of the agenda.",
+    "hinglish": "Parliament का session शुरू हुआ, और digital privacy पर एक नया bill agenda में सबसे ऊपर है।"
+   },
+   "audio": {
+    "en": "audio/topic-politics-en.mp3",
+    "hinglish": "audio/topic-politics-hinglish.mp3"
+   }
+  },
+  "geopolitics": {
+   "label": {
+    "en": "World",
+    "hinglish": "Duniya"
+   },
+   "line": {
+    "en": "India and the EU restarted trade talks, with tariffs on cars and steel the main sticking points.",
+    "hinglish": "India और EU ने trade talks फिर शुरू किए, और cars व steel पर tariffs मुख्य मुद्दे हैं।"
+   },
+   "audio": {
+    "en": "audio/topic-geopolitics-en.mp3",
+    "hinglish": "audio/topic-geopolitics-hinglish.mp3"
+   }
+  },
+  "science": {
+   "label": {
+    "en": "Science",
+    "hinglish": "Science"
+   },
+   "line": {
+    "en": "A space mission has sent back its first clear images of a distant asteroid.",
+    "hinglish": "एक space mission ने एक दूर के asteroid की पहली साफ़ images भेजी हैं।"
+   },
+   "audio": {
+    "en": "audio/topic-science-en.mp3",
+    "hinglish": "audio/topic-science-hinglish.mp3"
+   }
+  },
+  "health": {
+   "label": {
+    "en": "Health",
+    "hinglish": "Health"
+   },
+   "line": {
+    "en": "Doctors are urging early flu shots this season as cases start rising in several cities.",
+    "hinglish": "कई शहरों में cases बढ़ने लगे हैं, इसलिए doctors इस season में flu shot जल्दी लगवाने को कह रहे हैं।"
+   },
+   "audio": {
+    "en": "audio/topic-health-en.mp3",
+    "hinglish": "audio/topic-health-hinglish.mp3"
+   }
+  },
+  "sports": {
+   "label": {
+    "en": "Sports",
+    "hinglish": "Khel"
+   },
+   "line": {
+    "en": "India's openers put on a hundred-run stand to set up a comfortable chase in the second T20.",
+    "hinglish": "दूसरे T20 में India के openers ने सौ runs की partnership की और chase आसान कर दिया।"
+   },
+   "audio": {
+    "en": "audio/topic-sports-en.mp3",
+    "hinglish": "audio/topic-sports-hinglish.mp3"
+   }
+  },
+  "entertainment": {
+   "label": {
+    "en": "Bollywood",
+    "hinglish": "Bollywood"
+   },
+   "line": {
+    "en": "A much-awaited Hindi film dropped its trailer today and fans are already talking about the music.",
+    "hinglish": "एक बहुप्रतीक्षित Hindi film का trailer आज आया और fans music की बातें कर रहे हैं।"
+   },
+   "audio": {
+    "en": "audio/topic-entertainment-en.mp3",
+    "hinglish": "audio/topic-entertainment-hinglish.mp3"
+   }
+  }
+ }
+}
