@@ -116,3 +116,24 @@ See `DEPLOY.md` for tunnel + invite + backup steps.
 - LLM keys: if `GROQ_API_KEY` is rejected the client falls back to `GROQ_API_KEY_2` automatically.
 - `.env` files are indented in places; `python-dotenv` handles it. Never print key values.
 - Tests that touch story selection use `newtalk/tests/unit/helpers.py` (`seed_cluster`, `FakeLLM`).
+
+### Phone voice engine (`newtalk/voice/`)
+- **Line abstraction:** a carrier implements `PhoneLine` (`send_frame/send_mark/send_clear/hangup`, `sample_rate`).
+  `PhoneTransport` adapts it to `VoiceTransport`; `PacedSender` emits 3200-byte PCM frames in real time, at most
+  `PHONE_LEAD_SECONDS` ahead of playback, so `interrupt()` can drop unplayed audio and re-base immediately.
+  Phone audio is raw PCM s16le mono (`PHONE_SAMPLE_RATE` 16 kHz); `tts_for(lang, "pcm16", rate)` returns `PcmTTS`
+  (MP3 -> PCM via `miniaudio`, 100 ms slices, prefetches the next chunk).
+- **Barge-in:** `BargeInPolicy` decides interrupt vs. ignore. Fillers ("hmm/haan/ok") never cut Jiya off; real
+  interim words do (<= 400 ms); speech-like noise with no words does after `vad_hold_s` (0.8 s); interim text that
+  matches her own script is treated as echo. The browser path has no policy and behaves as before.
+- **Limits and silence:** `SessionTimings` carries every duration. `call_max_s`/`wrapup_s` (0 = unlimited) drive
+  `_call_limit_watch` (closing line after the current chunk, hard hang-up at the cap); `_idle_watch` gives one
+  prompt then a goodbye in Q&A mode only; DTMF `9` -> `on_dtmf` -> `on_opt_out` + `stop_ack`.
+- **Invariant:** all session timing goes through `self._clock` (`RealClock`/`VirtualClock`) - never `loop.time()`
+  or bare `asyncio.sleep()` in `session.py`.
+- **Testing pattern:** `newtalk/tests/unit/phone_harness.py` provides `SimLine`, `ScriptedTTS`, `build_rig`, `start`;
+  tests drive a `VirtualClock` with `await clock.advance(s)` (milliseconds of wall time). Do not `await` anything that
+  speaks without advancing the clock - it will deadlock. Behaviour tests live in `test_phone_engine.py`.
+- **Simulator:** `.venv/bin/python scripts/simulate_call.py --scenario scenarios/barge.json --seconds 45 --wav out.wav`
+  prints the line timeline and `CallMetrics`; add `--realtime --real-tts` (needs internet) for audible output.
+  Metrics rows go to `logs/call_metrics.jsonl` via `emit_metrics`.
