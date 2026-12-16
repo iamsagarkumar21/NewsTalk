@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    env_file: newtalk/.env
+    environment: { APP_ENV: production, LOG_JSON: "1" }
+    volumes: ["newzring-data:/data", "newzring-logs:/app/logs"]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    depends_on: [app]
+    restart: unless-stopped
+volumes: { newzring-data: {}, newzring-logs: {}, caddy-data: {} }

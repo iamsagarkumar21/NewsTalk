@@ -1,0 +1,20 @@
+# Production image dependencies: requirements.txt minus dev-only sounddevice and the legacy twilio path,
+# plus miniaudio (PCM decoding for phone TTS). Pinned to the versions the unit suite passes on.
+# torch (a sentence-transformers dependency) is installed separately from the CPU index; see Dockerfile.
+fastapi==0.139.0
+uvicorn==0.50.2
+sqlalchemy==2.0.51
+feedparser==6.0.12
+youtube-transcript-api==1.2.4
+google-api-python-client==2.198.0
+sentence-transformers==5.6.0
+litellm==1.91.0
+apscheduler==3.11.3
+websockets==16.0
+python-dotenv==1.2.2
+pyyaml==6.0.3
+numpy==2.5.1
+duckduckgo-search==8.1.1
+edge-tts==7.3.1
+httpx==0.28.1
+miniaudio==1.73

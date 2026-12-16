@@ -1,4 +1,22 @@
-# Running Jiya for real users (free tier)
+# Running Jiya for real users
+
+Two paths: **Docker + Caddy on a VPS** (production, section A) and the **local dev server** (sections 1-5, free tier).
+
+## A. Production with Docker + Caddy
+1. Point a DNS record for `$DOMAIN` at the VPS; open ports 80 and 443.
+2. `cp newtalk/.env.example newtalk/.env` and fill it in: `APP_ENV=production`, `SMS_PROVIDER=msg91`, `ALLOW_INVITE_LOGIN=0`,
+   `PUBLIC_BASE_URL=https://$DOMAIN`, `TELEPHONY_PROVIDER=exotel` and the `EXOTEL_*` values, `SESSION_SECRET`,
+   `PHONE_HASH_PEPPER`, `ADMIN_API_KEY`, LLM and Deepgram keys.
+3. In Exotel: allow-list the server's public IP. No applet is needed; calls are placed through the Connect API.
+4. `export DOMAIN=jiya.example.com && docker compose up -d --build`
+5. Check `curl https://$DOMAIN/healthz`, then follow `docs/LAUNCH_CHECKLIST.md`. Operations: `docs/RUNBOOK.md`.
+
+The image uses `requirements-prod.txt` (no `sounddevice`, no `twilio`) and keeps the SQLite DB in the `newzring-data` volume.
+Kill switch: `CALLS_ENABLED=0`.
+
+---
+
+# Local development
 
 One process serves the dashboard, the API, the scheduler, the Exotel call WebSocket and the dev browser-call
 WebSocket on a single port, so one HTTPS tunnel is all you need.

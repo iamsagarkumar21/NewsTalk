@@ -89,11 +89,18 @@ Phone-auth env vars: `APP_ENV` (`production` forbids the console SMS provider), 
 ### Commands
 ```bash
 .venv/bin/python -m pytest newtalk/tests/unit -q          # fast suite, no network
+python scripts/call_report.py                              # voice-quality percentiles from logs/call_metrics.jsonl
 .venv/bin/python -m newtalk.ingestion.feed_health         # probe every RSS feed
 scripts/backup_db.sh                                       # SQLite online backup
 curl -X POST :8000/api/admin/invites -H "X-Admin-Key: $ADMIN_API_KEY" -d '{"count":3}' -H 'Content-Type: application/json'
 ```
-See `DEPLOY.md` for tunnel + invite + backup steps.
+See `DEPLOY.md` (Docker/Caddy production flow, tunnel + invite + backup steps), `docs/RUNBOOK.md` and
+`docs/LAUNCH_CHECKLIST.md`. Design: `docs/superpowers/specs/2026-12-08-newzring-production-design.md`.
+
+**`telephony.dial_policy.can_dial` is the only gate to a ringing phone**; `scheduler/ring.py::_dial` is the only caller of
+`place_call`. Phone env vars: `TELEPHONY_PROVIDER` (`none`|`exotel`), `EXOTEL_SID|API_KEY|API_TOKEN|CALLER_ID|STATUS_SECRET`,
+`CALLS_ENABLED` (kill switch), `MAX_PHONE_CALLS`, `MAX_DAILY_CALL_MINUTES`, `ALLOW_BROWSER_CALL` (dev), `LOG_JSON`.
+Readiness: `GET /healthz`; admin: `GET /api/admin/calls/summary`.
 
 ### Flow
 1. Shared pipeline (3x/day, `PIPELINE_HOURS`): ingest -> cluster -> score -> **interest-aware context**
