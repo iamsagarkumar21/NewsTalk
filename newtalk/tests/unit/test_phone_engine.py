@@ -90,3 +90,118 @@ def test_user_goodbye_closes_politely():
         assert not rig.session.running and rig.line.times("hangup")
 
     asyncio.run(scenario())
+
+
+def clears(rig):
+    return rig.line.times("clear")
+
+
+def test_real_words_stop_jiya_within_400ms_of_the_first_word():
+    async def scenario():
+        rig = build_rig()
+        await start(rig)
+        await rig.clock.advance(5.0)
+        rig.session.on_vad_start()
+        await rig.clock.advance(0.25)
+        assert not clears(rig)  # no words yet: still holding
+        t_word = rig.clock.now()
+        rig.session.on_interim("ruko")
+        await rig.clock.advance(0.1)
+        assert clears(rig) and clears(rig)[0] - t_word <= 0.4
+        frames_at_clear = len(rig.line.times("frame"))
+        await rig.clock.advance(1.0)
+        assert len(rig.line.times("frame")) == frames_at_clear  # silence while the user talks
+
+    asyncio.run(scenario())
+
+
+def test_fillers_never_interrupt():
+    async def scenario():
+        rig = build_rig()
+        await start(rig)
+        await rig.clock.advance(5.0)
+        frames = len(rig.line.times("frame"))
+        rig.session.on_vad_start()
+        rig.session.on_interim("hmm")
+        await rig.clock.advance(0.4)
+        rig.session.on_final("hmm")
+        await rig.clock.advance(1.0)
+        assert not clears(rig)
+        assert len(rig.line.times("frame")) > frames + 5  # kept talking
+
+    asyncio.run(scenario())
+
+
+def test_vad_only_cough_cuts_after_hold_then_she_resumes():
+    async def scenario():
+        rig = build_rig(SessionTimings(vad_hold_s=0.8, barge_resume_s=1.0))
+        await start(rig)
+        await rig.clock.advance(5.0)
+        rig.session.on_vad_start()
+        await rig.clock.advance(0.7)
+        assert not clears(rig)
+        await rig.clock.advance(0.3)
+        assert len(clears(rig)) == 1
+        frames = len(rig.line.times("frame"))
+        await rig.clock.advance(3.0)  # nothing was said: she carries on
+        assert len(rig.line.times("frame")) > frames
+
+    asyncio.run(scenario())
+
+
+def test_pause_command_is_silent_then_resumes_after_the_pause_window():
+    async def scenario():
+        rig = build_rig(SessionTimings(pause_s=6.0))
+        await start(rig)
+        await rig.clock.advance(5.0)
+        rig.session.on_vad_start()
+        rig.session.on_interim("ruko")
+        rig.session.on_final("ruko ek minute")
+        await rig.clock.advance(3.0)  # the short acknowledgement ("Sure, go ahead...") has finished playing
+        assert rig.session.phrases["pause_ack"] in rig.tts.spoken
+        quiet_start = len(rig.line.times("frame"))
+        await rig.clock.advance(1.5)
+        assert len(rig.line.times("frame")) == quiet_start  # paused: nothing sent
+        await rig.clock.advance(6.0)
+        assert len(rig.line.times("frame")) > quiet_start  # resumed
+
+    asyncio.run(scenario())
+
+
+def test_echo_of_her_own_voice_does_not_interrupt():
+    async def scenario():
+        rig = build_rig()
+        await start(rig)
+        await rig.clock.advance(3.0)
+        rig.session.on_vad_start()
+        rig.session.on_interim("Sensex fell about two hundred points today as foreign investors")
+        await rig.clock.advance(0.3)
+        assert not clears(rig)
+
+    asyncio.run(scenario())
+
+
+def test_gapless_between_chunks_with_slow_tts():
+    async def scenario():
+        rig = build_rig()
+        rig.tts.synth_s = 0.7
+        await start(rig)
+        await rig.clock.advance(40.0)
+        frames = rig.line.times("frame")
+        gaps = [b - a for a, b in zip(frames, frames[1:])]
+        assert max(gaps) <= 0.35, f"audible gap of {max(gaps):.2f}s between frames"
+
+    asyncio.run(scenario())
+
+
+def test_barge_in_during_the_first_chunk_does_not_crash():
+    async def scenario():
+        rig = build_rig()
+        await start(rig)
+        await rig.clock.advance(0.5)
+        rig.session.on_vad_start()
+        rig.session.on_interim("stop")
+        await rig.clock.advance(5.0)
+        assert rig.session.running
+
+    asyncio.run(scenario())
