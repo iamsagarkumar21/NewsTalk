@@ -254,6 +254,7 @@ class User(Base):
     plan = Column(String, nullable=False, default="trial", server_default="trial")  # trial | owner | paid
     trial_started_at = Column(DateTime, nullable=True)
     trial_ends_at = Column(DateTime, nullable=True)
+    trial_end_notified_at = Column(DateTime, nullable=True)
 
     profile = relationship(
         "UserProfile",
@@ -348,6 +349,8 @@ class CallAttempt(Base):
     rung_at = Column(DateTime, nullable=True)
     answered_at = Column(DateTime, nullable=True)
     ended_at = Column(DateTime, nullable=True)
+    provider_call_id = Column(String, nullable=True, index=True)
+    duration_s = Column(Integer, nullable=True)
 
 
 class StorySegment(Base):

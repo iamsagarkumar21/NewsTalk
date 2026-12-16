@@ -863,6 +863,25 @@ class NewTalkRepository:
                 .first()
             )
 
+    def get_attempt(self, attempt_id: int) -> CallAttempt | None:
+        with self.session_scope() as session:
+            return session.get(CallAttempt, attempt_id)
+
+    def get_attempt_by_provider_id(self, call_sid: str) -> CallAttempt | None:
+        with self.session_scope() as session:
+            return session.query(CallAttempt).filter_by(provider_call_id=call_sid).first()
+
+    def count_dialing_since(self, since: datetime.datetime) -> int:
+        with self.session_scope() as session:
+            return (
+                session.query(CallAttempt)
+                .filter(
+                    CallAttempt.status.in_(("dialing", "answered")),
+                    CallAttempt.rung_at >= since,
+                )
+                .count()
+            )
+
     def update_attempts_for_briefing(
         self, user_id: int, briefing_id: int, **fields
     ) -> int:

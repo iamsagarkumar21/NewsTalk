@@ -169,6 +169,24 @@ def _migration_v4_phone_trial(engine: Engine):
         )
 
 
+def _migration_v5_phone_calls(engine: Engine):
+    """Exotel call bookkeeping: provider call id, talk time, and the one-off trial-ended SMS marker."""
+    with engine.begin() as conn:
+        attempt_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(call_attempts)")).fetchall()}
+        for col, ddl in [("provider_call_id", "VARCHAR"), ("duration_s", "INTEGER")]:
+            if col not in attempt_cols:
+                conn.execute(text(f"ALTER TABLE call_attempts ADD COLUMN {col} {ddl}"))
+        user_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
+        if "trial_end_notified_at" not in user_cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN trial_end_notified_at DATETIME"))
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_call_attempts_provider_call_id "
+                "ON call_attempts(provider_call_id)"
+            )
+        )
+
+
 # ── migration registry ─────────────────────────────────────────────
 
 MIGRATIONS: list[tuple[int, str, Callable[[Engine], None]]] = [
@@ -176,6 +194,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[Engine], None]]] = [
     (2, "event_model_v2", _migration_v2_event_model),
     (3, "per_user_scoping", _migration_v3_per_user),
     (4, "phone_and_trial", _migration_v4_phone_trial),
+    (5, "phone_calls", _migration_v5_phone_calls),
 ]
 
 MIGRATIONS.sort(key=lambda m: m[0])

@@ -49,6 +49,8 @@ from newtalk.api.routes import router as dashboard_router
 from newtalk.api.security import get_repo, require_admin
 from newtalk.composer.user_briefing import active_scope, prewarm_segments
 from newtalk.voice.browser_call import router as call_router
+from newtalk.voice.exotel_call import router as exotel_router
+from newtalk.telephony.status import router as exotel_status_router
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +60,8 @@ LANDING_DIR = Path(__file__).resolve().parent.parent / "landing"
 app = FastAPI(title="NewsTalk Orchestrator")
 app.include_router(dashboard_router)
 app.include_router(call_router)
+app.include_router(exotel_router)
+app.include_router(exotel_status_router)
 scheduler = BackgroundScheduler()
 _stop_telegram = threading.Event()
 

@@ -129,3 +129,27 @@ def test_ledger_blocked_signup_is_marked_expired_and_regrant_is_stable(repo):
     assert u.trial_started_at == later and u.trial_ends_at == later  # reads 'expired'
     assert repo.start_trial(again.id, later + datetime.timedelta(days=1), 5, "h1") is False
     assert repo.get_user(again.id).trial_ends_at == later
+
+
+def test_v5_call_columns_exist_and_migration_is_idempotent(repo):
+    from sqlalchemy import text
+
+    from newtalk.db.migrations import migrate
+
+    with repo.engine.connect() as conn:
+        cols = {r[1] for r in conn.execute(text("PRAGMA table_info(call_attempts)")).fetchall()}
+        ucols = {r[1] for r in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
+    assert {"provider_call_id", "duration_s"} <= cols and "trial_end_notified_at" in ucols
+    migrate(repo.engine)
+    migrate(repo.engine)
+
+
+def test_attempt_lookup_helpers(repo):
+    user, _ = repo.get_or_create_phone_user(PHONE, NOW)
+    attempt = repo.claim_call_slot(user.id, NOW.date(), "scheduled", None)
+    repo.update_call_attempt(attempt.id, status="dialing", provider_call_id="CA1", rung_at=NOW)
+    assert repo.get_attempt(attempt.id).provider_call_id == "CA1"
+    assert repo.get_attempt_by_provider_id("CA1").id == attempt.id
+    assert repo.get_attempt_by_provider_id("nope") is None
+    assert repo.count_dialing_since(NOW - datetime.timedelta(minutes=1)) == 1
+    assert repo.count_dialing_since(NOW + datetime.timedelta(minutes=1)) == 0
