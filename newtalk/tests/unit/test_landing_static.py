@@ -91,3 +91,34 @@ def test_no_third_party_urls_anywhere():
                 if not ALLOWED_URL.match(u)
             ]
             assert not offenders, (path.name, offenders)
+
+
+def _i18n_nodes(html: str) -> dict[str, str]:
+    import html as htmllib
+
+    found = {}
+    for key, inner in re.findall(r'data-i18n="([^"]+)"[^>]*>([^<]*)<', html):
+        found.setdefault(key, htmllib.unescape(inner).strip())
+    return found
+
+
+def test_every_i18n_key_exists_in_both_languages():
+    html = (LANDING / "index.html").read_text()
+    keys = set(re.findall(r'data-i18n="([^"]+)"', html))
+    copy = json.loads((LANDING / "copy.json").read_text())
+    assert keys and keys <= set(copy["en"]) and keys <= set(copy["hinglish"])
+    assert set(copy["en"]) == set(copy["hinglish"])
+    assert {f"faq.{n}.{p}" for n in range(1, 9) for p in "qa"} <= set(copy["en"])
+
+
+def test_english_copy_matches_the_html_so_no_js_and_js_agree():
+    copy = json.loads((LANDING / "copy.json").read_text())
+    for key, text in _i18n_nodes((LANDING / "index.html").read_text()).items():
+        assert copy["en"][key] == text, key
+
+
+def test_hinglish_ui_copy_is_roman_script():
+    copy = json.loads((LANDING / "copy.json").read_text())
+    for key, text in copy["hinglish"].items():
+        assert not re.search(r"[ऀ-ॿ]", text), key
+        assert text.strip(), key
