@@ -140,3 +140,13 @@ def test_legal_pages_and_sitemap():
         assert loc in sitemap
     robots = (LANDING / "robots.txt").read_text()
     assert "Allow: /" in robots and "Sitemap: https://newzring.example/sitemap.xml" in robots
+
+
+def test_first_load_budget():
+    names = ("index.html", "styles.css", "landing.js", "copy.json", "samples.json", "favicon.svg")
+    assert sum((LANDING / n).stat().st_size for n in names) <= 120_000
+
+
+def test_above_the_fold_budget_includes_the_font():
+    names = ("index.html", "styles.css", "landing.js", "copy.json", "samples.json", "favicon.svg", "fonts/bricolage-latin.woff2")
+    assert sum((LANDING / n).stat().st_size for n in names) <= 250_000

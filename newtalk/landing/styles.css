@@ -140,6 +140,7 @@ h2 { font-size: var(--step-3); font-weight: 720; max-width: 17ch; }
 .site-header .wrap { height: 100%; display: flex; align-items: center; gap: 0.75rem; }
 .brand { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; text-decoration: none;
   font-family: var(--font-display); font-weight: 760; font-size: 1.3rem; letter-spacing: -0.02em; }
+.brand { min-height: 2.75rem; min-width: 2.75rem; }
 .brand svg { width: 2rem; height: 2rem; }
 .lang { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .lang button {
@@ -155,7 +156,7 @@ h2 { font-size: var(--step-3); font-weight: 720; max-width: 17ch; }
   padding-block: clamp(2.5rem, 7vw, 5.5rem) clamp(3rem, 8vw, 6rem);
   overflow-x: clip;
 }
-.hero__grid { display: grid; gap: 2rem; grid-template-areas: "copy" "card" "form"; }
+.hero__grid { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "copy" "card" "form"; }
 .hero__copy { grid-area: copy; }
 .hero__card { grid-area: card; }
 .hero__form { grid-area: form; }
@@ -351,7 +352,7 @@ button.chip[aria-pressed="true"] { background: var(--booth); border-color: var(-
 .footer { padding-block: 2.5rem 3rem; font-size: 0.95rem; color: var(--muted); }
 .footer__row { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; align-items: center; justify-content: space-between; }
 .footer nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
-.footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.footer nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; min-width: 2.75rem; }
 .footer p + p { margin-top: 0.5rem; }
 
 /* wide screens */
@@ -372,6 +373,10 @@ button.chip[aria-pressed="true"] { background: var(--booth); border-color: var(-
 }
 @media (max-width: 25rem) {
   .brand span { display: none; }
+}
+@media (max-width: 22.5rem) {
+  .site-header .btn { display: none; }  /* the hero form is right below on the narrowest phones */
+  .site-header .lang { margin-left: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

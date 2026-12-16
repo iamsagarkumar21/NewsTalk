@@ -153,7 +153,9 @@ function boot() {
       b.dataset.topic = slug;
       b.textContent = entry.label[lang];
       b.setAttribute("aria-pressed", String(slug === topic));
-      return b;
+      const li = document.createElement("li");
+      li.append(b);
+      return li;
     }));
     worldLine.textContent = samples.topics[topic].line[lang];
   }
