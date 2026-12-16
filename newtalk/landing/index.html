@@ -1,1 +1,280 @@
-<!doctype html><title>NewzRing</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewzRing — News that calls you</title>
+<meta name="description" content="NewzRing phones you every day with a 5-minute news briefing on only your topics — in Hindi, Hinglish or English. Free for 5 days.">
+<meta name="theme-color" content="#f3f4ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1814" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://newzring.example/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NewzRing">
+<meta property="og:title" content="NewzRing — News that calls you">
+<meta property="og:description" content="A 5-minute phone call every day with news on only your topics. Talk back any time. Free for 5 days.">
+<meta property="og:url" content="https://newzring.example/">
+<meta property="og:image" content="https://newzring.example/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="NewzRing — News that calls you">
+<meta name="twitter:description" content="A 5-minute phone call every day with news on only your topics. Talk back any time. Free for 5 days.">
+<link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css?v=1">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"Organization","name":"NewzRing","url":"https://newzring.example/","logo":"https://newzring.example/favicon.svg","slogan":"News that calls you."},
+{"@type":"WebSite","name":"NewzRing","url":"https://newzring.example/","inLanguage":["en","hi-Latn"]},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Is it really free?","acceptedAnswer":{"@type":"Answer","text":"Yes: 5 days, no card. We'll tell you before anything changes."}},
+{"@type":"Question","name":"Will I get spam calls?","acceptedAnswer":{"@type":"Answer","text":"No. One call a day, at the time you pick, between 7 am and 9 pm. Pause or stop any time, or press 9 on a call."}},
+{"@type":"Question","name":"Which numbers work?","acceptedAnswer":{"@type":"Answer","text":"Indian mobile numbers for now."}},
+{"@type":"Question","name":"What if I miss the call?","acceptedAnswer":{"@type":"Answer","text":"We try once more after about 10 minutes, then send a text."}},
+{"@type":"Question","name":"Can I interrupt?","acceptedAnswer":{"@type":"Answer","text":"Yes. Say \"ruko\", \"next\" or ask a question; Jiya answers and carries on."}},
+{"@type":"Question","name":"Where does the news come from?","acceptedAnswer":{"@type":"Answer","text":"80+ news sources across India and the world; Jiya names them and tells you when something is unconfirmed."}},
+{"@type":"Question","name":"Is my number safe?","acceptedAnswer":{"@type":"Answer","text":"We use it only to call you and verify your login. We never sell it. You can delete it any time."}},
+{"@type":"Question","name":"Do you record my calls?","acceptedAnswer":{"@type":"Answer","text":"No audio is stored. We keep a text transcript for 30 days so you can read it in the app."}}
+]}]}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#FFC72C"/><circle cx="16" cy="16" r="3.6" fill="#0E2B23"/><circle cx="16" cy="16" r="8.4" fill="none" stroke="#0E2B23" stroke-width="2.8"/><path d="M16 3.2A12.8 12.8 0 1 0 28.8 16" fill="none" stroke="#0E2B23" stroke-width="2.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-call" viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></symbol>
+</svg>
+
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="NewzRing home">
+      <svg aria-hidden="true" focusable="false"><use href="#i-logo"/></svg>
+      <span>NewzRing</span>
+    </a>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="hinglish" aria-pressed="false">Hinglish</button>
+    </div>
+    <a class="btn btn--ink btn--small" href="#phone" data-i18n="nav.start">Start free</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="wrap hero__grid">
+      <div class="hero__copy">
+        <h1 id="hero-title" data-i18n="hero.h1">News that calls you.</h1>
+        <p class="lede" data-i18n="hero.sub">Pick what you care about. Every day at your time, Jiya rings your phone with a crisp 5-minute briefing — and you can talk back.</p>
+      </div>
+
+      <div class="hero__card">
+        <div class="call" id="call">
+          <div class="call__top">
+            <svg aria-hidden="true" focusable="false"><use href="#i-logo"/></svg>
+            <span>NewzRing</span>
+          </div>
+          <div class="call__who">
+            <div class="call__avatar" aria-hidden="true">J</div>
+            <div>
+              <div class="call__name">Jiya</div>
+              <div class="call__status" data-i18n="card.status">Your 7:30 am briefing</div>
+            </div>
+          </div>
+          <div class="call__caption" id="caption" aria-live="polite">
+            <p class="call__hint" data-i18n="hero.hint">Tap to hear a real sample</p>
+          </div>
+          <ul class="tags" aria-label="Topics in this sample">
+            <li data-tag="Markets" data-i18n="tag.Markets">Markets</li>
+            <li data-tag="Cricket" data-i18n="tag.Cricket">Cricket</li>
+            <li data-tag="Tech" data-i18n="tag.Tech">Tech</li>
+          </ul>
+          <button class="call__answer" id="answer" type="button" data-state="idle" hidden data-needs-js>
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-call"/></svg>
+            <span id="answer-label" data-i18n="hero.answer">Answer</span>
+          </button>
+          <p class="call__nudge" id="nudge" hidden><a href="#phone" data-i18n="hero.nudge">Want this every day? Start free.</a></p>
+          <p class="call__sample" data-i18n="hero.sample">Sample briefing — illustrative</p>
+        </div>
+      </div>
+
+      <div class="hero__form">
+        <form id="cta-form" class="cta-form" action="/app/" method="get" data-cta>
+          <label class="sr-only" for="phone" data-i18n="phone.label">Mobile number</label>
+          <div class="cta-form__row">
+            <div class="cta-form__field">
+              <span class="cta-form__prefix" aria-hidden="true">+91</span>
+              <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210" maxlength="16" required aria-describedby="phone-error">
+            </div>
+            <button class="btn btn--ink" type="submit" data-i18n="hero.cta">Start free for 5 days</button>
+          </div>
+          <p class="cta-form__error" id="phone-error" role="alert"></p>
+        </form>
+        <p class="hero__micro" data-i18n="hero.micro">No app. No card. Just your phone number.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="proof" id="proof" aria-labelledby="proof-title">
+    <h2 class="sr-only" id="proof-title" data-i18n="proof.h2">What you get</h2>
+    <div class="wrap">
+      <ul>
+        <li data-i18n="proof.1">5 minutes a day, max</li>
+        <li data-i18n="proof.2">Only your topics</li>
+        <li data-i18n="proof.3">Talk back anytime</li>
+        <li data-i18n="proof.4">Hindi · Hinglish · English</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="world" aria-labelledby="world-title">
+    <div class="wrap">
+      <div class="section__head">
+        <h2 id="world-title" data-i18n="world.h2">Pick your world. Jiya does the rest.</h2>
+        <p class="sub" data-i18n="world.sub">Tap a topic to hear what Jiya would say.</p>
+      </div>
+      <div class="world__grid">
+        <ul class="chips" id="chips">
+          <li class="chip">Tech</li><li class="chip">Markets</li><li class="chip">Economy</li>
+          <li class="chip">Politics</li><li class="chip">World</li><li class="chip">Science</li>
+          <li class="chip">Health</li><li class="chip">Sports</li><li class="chip">Bollywood</li>
+        </ul>
+        <div>
+          <div class="world__card" aria-live="polite">
+            <p class="world__line" id="world-line">Nifty ended near its day's high, led by banks, while IT stocks stayed under pressure.</p>
+            <button class="play" id="world-play" type="button" data-state="idle" hidden data-needs-js>
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>
+              <span data-i18n="world.play">Play clip</span>
+            </button>
+          </div>
+          <p class="world__note" data-i18n="hero.sample">Sample briefing — illustrative</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="interrupt" aria-labelledby="interrupt-title">
+    <div class="wrap">
+      <div class="section__head">
+        <h2 id="interrupt-title" data-i18n="interrupt.h2">Interrupt her. She doesn't mind.</h2>
+        <p class="sub" data-i18n="interrupt.sub">Say "ruko", ask anything, and she picks up where she left off.</p>
+      </div>
+      <ol class="chat" id="chat">
+        <li class="bubble bubble--user"><span class="bubble__who" data-i18n="chat.you">You</span><span data-i18n="interrupt.user1">ruko, ye FII kya hota hai?</span></li>
+        <li class="bubble bubble--jiya"><span class="bubble__who" data-i18n="chat.jiya">Jiya</span><span data-i18n="interrupt.jiya1">FII means foreign institutional investors — big overseas funds. When they sell, markets usually dip.</span></li>
+        <li class="bubble bubble--user"><span class="bubble__who" data-i18n="chat.you">You</span><span data-i18n="interrupt.user2">ok, aage bolo</span></li>
+        <li class="bubble bubble--jiya"><span class="bubble__who" data-i18n="chat.jiya">Jiya</span><span data-i18n="interrupt.jiya2">Back to it — Nifty closed 187 points lower…</span></li>
+      </ol>
+      <button class="btn btn--line chat__replay" id="chat-replay" type="button" hidden data-needs-js>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-replay"/></svg>
+        <span data-i18n="common.replay">Replay</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="section" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="section__head">
+        <h2 id="how-title" data-i18n="how.h2">Three taps to your first call</h2>
+      </div>
+      <ol class="steps">
+        <li><span class="steps__n" aria-hidden="true">1</span><h3 data-i18n="how.1">Enter your number</h3><p data-i18n="how.1.d">Indian mobile numbers only for now. We text you a code to log in.</p></li>
+        <li><span class="steps__n" aria-hidden="true">2</span><h3 data-i18n="how.2">Pick topics and a time</h3><p data-i18n="how.2.d">Markets, tech, sports, Bollywood — whatever you like. English, Hinglish or Hindi.</p></li>
+        <li><span class="steps__n" aria-hidden="true">3</span><h3 data-i18n="how.3">Pick up. That's it.</h3><p data-i18n="how.3.d">Jiya rings at your time, between 7 am and 9 pm. Five minutes, then she signs off.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section" id="who" aria-labelledby="who-title">
+    <div class="wrap">
+      <div class="section__head">
+        <h2 id="who-title" data-i18n="who.h2">Made for the minutes in between</h2>
+      </div>
+      <ul class="log">
+        <li><span class="log__time">7:42 am</span><h3 data-i18n="who.1">Your commute</h3><p data-i18n="who.1.d">Earphones in, hands free. Jiya talks, you listen.</p></li>
+        <li><span class="log__time">8:55 am</span><h3 data-i18n="who.2">Before the market opens</h3><p data-i18n="who.2.d">What moved overnight, before the 9:15 bell.</p></li>
+        <li><span class="log__time">1:10 pm</span><h3 data-i18n="who.3">Between meetings</h3><p data-i18n="who.3.d">Catch up on your topics without opening six apps.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="trust" aria-labelledby="trust-title">
+    <div class="wrap">
+      <div class="section__head">
+        <h2 id="trust-title" data-i18n="trust.h2">You stay in control</h2>
+      </div>
+      <ul class="trust">
+        <li><span class="tick"><svg aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span data-i18n="trust.1">Your number is only used to call you.</span></li>
+        <li><span class="tick"><svg aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span data-i18n="trust.2">Pause or stop any time — or press 9 on a call.</span></li>
+        <li><span class="tick"><svg aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span data-i18n="trust.3">Sources named, uncertainty flagged.</span></li>
+        <li><span class="tick"><svg aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span data-i18n="trust.4">Delete your data in one tap.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" id="free" aria-labelledby="free-title">
+    <div class="wrap">
+      <h2 id="free-title" data-i18n="free.h2">Free for 5 days. No card.</h2>
+      <p data-i18n="free.body">Try the full thing. We'll tell you before anything changes.</p>
+      <a class="btn btn--booth" href="#phone" data-i18n="hero.cta">Start free for 5 days</a>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="section__head">
+        <h2 id="faq-title" data-i18n="faq.h2">Questions, answered</h2>
+      </div>
+      <div class="faq">
+        <details><summary data-i18n="faq.1.q">Is it really free?</summary><p data-i18n="faq.1.a">Yes: 5 days, no card. We'll tell you before anything changes.</p></details>
+        <details><summary data-i18n="faq.2.q">Will I get spam calls?</summary><p data-i18n="faq.2.a">No. One call a day, at the time you pick, between 7 am and 9 pm. Pause or stop any time, or press 9 on a call.</p></details>
+        <details><summary data-i18n="faq.3.q">Which numbers work?</summary><p data-i18n="faq.3.a">Indian mobile numbers for now.</p></details>
+        <details><summary data-i18n="faq.4.q">What if I miss the call?</summary><p data-i18n="faq.4.a">We try once more after about 10 minutes, then send a text.</p></details>
+        <details><summary data-i18n="faq.5.q">Can I interrupt?</summary><p data-i18n="faq.5.a">Yes. Say "ruko", "next" or ask a question; Jiya answers and carries on.</p></details>
+        <details><summary data-i18n="faq.6.q">Where does the news come from?</summary><p data-i18n="faq.6.a">80+ news sources across India and the world; Jiya names them and tells you when something is unconfirmed.</p></details>
+        <details><summary data-i18n="faq.7.q">Is my number safe?</summary><p data-i18n="faq.7.a">We use it only to call you and verify your login. We never sell it. You can delete it any time.</p></details>
+        <details><summary data-i18n="faq.8.q">Do you record my calls?</summary><p data-i18n="faq.8.a">No audio is stored. We keep a text transcript for 30 days so you can read it in the app.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final" id="final-cta" aria-labelledby="final-title">
+    <div class="wrap">
+      <h2 id="final-title" data-i18n="cta.final">Your first call is a minute away.</h2>
+      <form id="final-cta-form" class="cta-form" action="/app/" method="get" data-cta>
+        <label class="sr-only" for="phone-final" data-i18n="phone.label">Mobile number</label>
+        <div class="cta-form__row">
+          <div class="cta-form__field">
+            <span class="cta-form__prefix" aria-hidden="true">+91</span>
+            <input id="phone-final" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210" maxlength="16" required aria-describedby="phone-final-error">
+          </div>
+          <button class="btn btn--ink" type="submit" data-i18n="hero.cta">Start free for 5 days</button>
+        </div>
+        <p class="cta-form__error" id="phone-final-error" role="alert"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__row">
+      <a class="brand" href="/" aria-label="NewzRing home">
+        <svg aria-hidden="true" focusable="false"><use href="#i-logo"/></svg>
+        <span>NewzRing</span>
+      </a>
+      <nav aria-label="Footer">
+        <a href="/privacy.html" data-i18n="footer.privacy">Privacy</a>
+        <a href="/terms.html" data-i18n="footer.terms">Terms</a>
+        <a href="mailto:hello@newzring.example" data-i18n="footer.contact">Contact</a>
+      </nav>
+    </div>
+    <p data-i18n="footer.note">NewzRing is in early access.</p>
+    <p data-i18n="footer.disclaimer">Briefings are for information only, not financial advice.</p>
+  </div>
+</footer>
+
+<script type="module" src="/landing.js?v=1" defer></script>
+</body>
+</html>
