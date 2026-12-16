@@ -425,14 +425,14 @@ def create_invites(body: InvitesIn, repo: NewTalkRepository = Depends(get_repo))
 @router.post("/me/call")
 def call_me_now(user=Depends(require_user), repo: NewTalkRepository = Depends(get_repo)):
     """Test call: prepares a briefing now, returns a single-use token for the call page."""
-    from newtalk.scheduler.ring import start_test_call
+    from newtalk.scheduler.ring import start_browser_test_call
 
     if not is_entitled(user, datetime.datetime.utcnow()):
         raise HTTPException(
             status_code=403,
             detail="Your free trial isn't active, so test calls are unavailable.",
         )
-    result = start_test_call(user.id, repo, client=None)
+    result = start_browser_test_call(user.id, repo)
     if result.get("error"):
         status = 429 if "3 test calls" in result["error"] else 409
         raise HTTPException(status_code=status, detail=result["error"])

@@ -11,6 +11,7 @@ from newtalk.config import settings
 from newtalk.db.models import User
 from newtalk.db.repository import NewTalkRepository
 from newtalk.scheduler.ring import tick
+from newtalk.telephony.provider import FakeTelephony
 from newtalk.tests.unit.helpers import FakeLLM, seed_cluster
 
 
@@ -20,12 +21,10 @@ def _make_owner(repo, user_id):
         session.get(User, user_id).plan = "owner"
 
 
-class FakeTelegram:
-    def __init__(self):
-        self.sent = []
-
-    def send_message(self, chat_id, text, button=None):
-        self.sent.append({"chat_id": chat_id, "text": text, "button": button})
+def _phone_user(repo, phone):
+    user, _ = repo.get_or_create_phone_user(phone, datetime.datetime(2026, 10, 1))
+    _make_owner(repo, user.id)
+    return user
 
 
 @pytest.fixture
@@ -44,52 +43,47 @@ def test_two_users_get_personalised_localised_calls_at_their_times(repo, monkeyp
     seed_cluster(repo, "SEBI proposes tighter rules for SME IPO listings", source="ET Markets", score=6.4)
     seed_cluster(repo, "IPL: Mumbai beat Chennai in last-ball thriller", source="ESPNcricinfo", score=5.5)
 
-    asha = repo.create_user(auth_provider="invite")
-    _make_owner(repo, asha.id)  # English, Delhi evening, tech only
+    asha = _phone_user(repo, "+919876500001")  # English, Delhi evening, tech only
     repo.upsert_profile(asha.id, call_name="Asha", interests=["tech"], language="en",
                         call_time="20:00", timezone="Asia/Kolkata")
     repo.set_consent(asha.id, True)
-    repo.update_channel(asha.id, telegram_chat_id="chat-asha")
 
-    ravi = repo.create_user(auth_provider="invite")
-    _make_owner(repo, ravi.id)  # Hinglish, tech + stocks
+    ravi = _phone_user(repo, "+919876500002")  # Hinglish, tech + stocks
     repo.upsert_profile(ravi.id, call_name="Ravi", interests=["tech", "markets"],
                         free_text="SEBI and IPOs", language="hinglish",
-                        call_time="21:30", timezone="Asia/Kolkata")
+                        call_time="20:30", timezone="Asia/Kolkata")
     repo.set_consent(ravi.id, True)
-    repo.update_channel(ravi.id, telegram_chat_id="chat-ravi")
 
     # the shared pipeline pre-generates segments once for everyone's languages
     llm = FakeLLM()
     prewarm_segments(repo, {"tech", "markets"}, {"en", "hinglish"}, llm=llm)
     warm_calls = llm.calls
 
-    tg = FakeTelegram()
+    tel = FakeTelephony()
     ist = ZoneInfo("Asia/Kolkata")
     day = lambda h, m: datetime.datetime(2026, 10, 15, h, m, tzinfo=ist)
 
     def assemble(uid, repo_):
         return assemble_user_briefing(uid, repo_, llm=llm)
 
-    tick(repo, now=day(19, 52), client=tg, assemble=assemble)
-    tick(repo, now=day(20, 0), client=tg, assemble=assemble)
-    assert [m["chat_id"] for m in tg.sent] == ["chat-asha"], "Ravi is not due until 21:30"
+    tick(repo, now=day(19, 52), telephony=tel, assemble=assemble)
+    tick(repo, now=day(20, 0), telephony=tel, assemble=assemble)
+    assert [c["to"] for c in tel.calls] == ["+919876500001"], "Ravi is not due until 20:30"
     asha_attempt = repo.get_call_attempt(asha.id, datetime.date(2026, 10, 15), "scheduled")
     repo.update_attempts_for_briefing(asha.id, asha_attempt.briefing_id, status="answered")
 
-    tick(repo, now=day(21, 20), client=tg, assemble=assemble)
-    tick(repo, now=day(21, 30), client=tg, assemble=assemble)
-    assert [m["chat_id"] for m in tg.sent] == ["chat-asha", "chat-ravi"]
+    tick(repo, now=day(20, 20), telephony=tel, assemble=assemble)
+    tick(repo, now=day(20, 30), telephony=tel, assemble=assemble)
+    assert [c["to"] for c in tel.calls] == ["+919876500001", "+919876500002"]
     assert llm.calls == warm_calls, "assembling for two users made no extra LLM calls"
 
     briefings = {}
-    for msg in tg.sent:
-        token = msg["button"][1].split("#", 1)[1]
-        row = redeem_call_token(repo, token)
-        briefings[msg["chat_id"]] = (row.user_id, repo.get_briefing(row.briefing_id))
+    for placed in tel.calls:
+        row = redeem_call_token(repo, placed["token"])
+        briefings[placed["to"]] = (row.user_id, repo.get_briefing(row.briefing_id))
 
-    asha_user, asha_b = briefings["chat-asha"]
-    ravi_user, ravi_b = briefings["chat-ravi"]
+    asha_user, asha_b = briefings["+919876500001"]
+    ravi_user, ravi_b = briefings["+919876500002"]
     assert asha_user == asha.id and ravi_user == ravi.id
 
     asha_titles = [s.cluster.representative_title for s in asha_b.stories]

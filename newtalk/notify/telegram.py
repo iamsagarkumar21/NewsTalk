@@ -112,11 +112,8 @@ def handle_update(update: dict, repo, client, now: float | None = None) -> None:
             repo.set_paused(channel_user, False)
         client.send_message(chat_id, "Welcome back! Calls are on again.")
     elif command == "/call":
-        from newtalk.scheduler.ring import start_test_call
-
-        result = start_test_call(channel_user, repo, client=client)
-        if result.get("error"):
-            client.send_message(chat_id, result["error"])
+        # Telegram no longer delivers calls (removed in Part 4); use "Call me now" on the dashboard.
+        client.send_message(chat_id, "Calls now come to your phone. Use 'Call me now' on the dashboard.")
     else:
         client.send_message(chat_id, HELP)
 

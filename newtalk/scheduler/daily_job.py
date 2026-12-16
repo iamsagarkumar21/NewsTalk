@@ -238,14 +238,27 @@ def latest_briefing():
     }
 
 
+_telephony = None
+_sms = None
+
+
+def _init_delivery():
+    """Build the telephony and SMS providers once at startup."""
+    global _telephony, _sms
+    from newtalk.auth.sms import get_sms_provider
+    from newtalk.telephony.exotel import get_telephony
+
+    _telephony = get_telephony()
+    _sms = get_sms_provider()
+    if _telephony is None:
+        logger.warning("TELEPHONY_PROVIDER not set - briefings are prepared but no phone calls are placed")
+
+
 def _run_ring_tick():
-    from newtalk.config import settings
-    from newtalk.notify.telegram import TelegramClient
     from newtalk.scheduler.ring import tick
 
-    client = TelegramClient() if settings.TELEGRAM_BOT_TOKEN else None
     try:
-        tick(get_repo(), client=client)
+        tick(get_repo(), telephony=_telephony, sms=_sms)
     except Exception:
         logger.exception("Ring tick failed")
 
@@ -327,8 +340,8 @@ def main():
         logger.error("Refusing to start: %s", exc)
         raise SystemExit(1) from None
     get_repo()
+    _init_delivery()
     _schedule_jobs()
-    _start_telegram_poller()
     uvicorn.run(app, host=HOST, port=PORT)
 
 

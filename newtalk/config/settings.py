@@ -65,6 +65,8 @@ ALLOW_BROWSER_CALL = os.getenv("ALLOW_BROWSER_CALL", "0") == "1"
 SMS_PROVIDER = os.getenv("SMS_PROVIDER", "console")  # console | msg91
 MSG91_AUTHKEY = os.getenv("MSG91_AUTHKEY")
 MSG91_OTP_TEMPLATE_ID = os.getenv("MSG91_OTP_TEMPLATE_ID")
+MSG91_TEMPLATE_MISSED = os.getenv("MSG91_TEMPLATE_MISSED")
+MSG91_TEMPLATE_TRIAL_ENDED = os.getenv("MSG91_TEMPLATE_TRIAL_ENDED")
 
 # DB Configuration
 _DEFAULT_DB = f"sqlite:///{BASE_DIR}/db/newtalk.db"
