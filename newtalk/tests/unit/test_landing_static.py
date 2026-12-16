@@ -122,3 +122,21 @@ def test_hinglish_ui_copy_is_roman_script():
     for key, text in copy["hinglish"].items():
         assert not re.search(r"[ऀ-ॿ]", text), key
         assert text.strip(), key
+
+
+def test_legal_pages_and_sitemap():
+    for name, must in (
+        ("privacy.html", ["30 days", "audio", "phone number", "hash"]),
+        ("terms.html", ["trial", "not financial advice"]),
+    ):
+        html = (LANDING / name).read_text()
+        assert html.count("<h1") == 1 and 'href="/"' in html
+        for word in must:
+            assert word.lower() in html.lower(), (name, word)
+        assert '<p class="draft">Draft for legal review</p>' in html
+        assert 'href="/styles.css' in html and 'name="viewport"' in html
+    sitemap = (LANDING / "sitemap.xml").read_text()
+    for loc in ("/privacy.html", "/terms.html"):
+        assert loc in sitemap
+    robots = (LANDING / "robots.txt").read_text()
+    assert "Allow: /" in robots and "Sitemap: https://newzring.example/sitemap.xml" in robots

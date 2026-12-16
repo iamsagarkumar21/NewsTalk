@@ -378,3 +378,19 @@ button.chip[aria-pressed="true"] { background: var(--booth); border-color: var(-
   .btn, .bubble, .tags li, .faq summary::after { transition: none; }
   .call { transform: none; }
 }
+
+/* legal pages */
+.prose { max-width: 42rem; }
+.prose h1 { font-size: var(--step-3); }
+.prose h2 { font-size: var(--step-2); max-width: none; margin-top: 2.25rem; letter-spacing: -0.02em; }
+.prose p, .prose ul { margin-top: 0.9rem; max-width: 62ch; }
+.prose ul { list-style: disc; padding-left: 1.25rem; }
+.prose li + li { margin-top: 0.4rem; }
+.prose a { text-decoration-thickness: 2px; }
+.prose__updated { margin-top: 0.6rem; color: var(--muted); font-size: var(--step--1); }
+.prose__summary { padding: 1rem 1.25rem; border-radius: var(--r-m); background: var(--booth); color: #0e2b23; }
+.prose__nav { margin-top: 2.5rem; color: var(--muted); }
+.draft {
+  display: inline-block; margin: 0 0 1rem; padding: 0.3rem 0.8rem; border-radius: 999px;
+  border: 2px dashed currentColor; font-size: var(--step--1); font-weight: 700;
+}
