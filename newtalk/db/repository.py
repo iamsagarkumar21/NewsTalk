@@ -3,7 +3,7 @@ import json
 import secrets
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, desc, update
+from sqlalchemy import create_engine, desc, func, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import joinedload, sessionmaker
 
@@ -843,6 +843,26 @@ class NewTalkRepository:
                 .filter_by(user_id=user_id, local_date=local_date, slot=slot)
                 .first()
             )
+
+    def daily_call_minutes(self, local_day: datetime.date) -> float:
+        """Talk time already used on a local day (scheduled, retry and test calls), in minutes."""
+        with self.session_scope() as session:
+            total = (
+                session.query(func.coalesce(func.sum(CallAttempt.duration_s), 0))
+                .filter(CallAttempt.local_date == local_day)
+                .scalar()
+            )
+        return float(total or 0) / 60.0
+
+    def call_status_counts(self, local_day: datetime.date) -> dict[str, int]:
+        with self.session_scope() as session:
+            rows = (
+                session.query(CallAttempt.status, func.count(CallAttempt.id))
+                .filter(CallAttempt.local_date == local_day)
+                .group_by(CallAttempt.status)
+                .all()
+            )
+        return {status: count for status, count in rows}
 
     def list_trial_ended_unnotified(self, now: datetime.datetime) -> list[User]:
         """Verified trial users whose trial really ran (not ledger-blocked) and has ended, not yet told."""

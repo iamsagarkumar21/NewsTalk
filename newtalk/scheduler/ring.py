@@ -32,6 +32,8 @@ DIAL_TIMEOUT = datetime.timedelta(minutes=3)
 RETRY_AFTER = datetime.timedelta(minutes=10)
 MAX_ASSEMBLE_PER_TICK = 10
 
+_budget_warned: set[datetime.date] = set()
+
 TEST_CALL_ERRORS = {
     "no_phone": "Verify your number first.",
     "unverified": "Verify your number first.",
@@ -66,8 +68,21 @@ def _dial(repo, telephony, user, attempt, now) -> str:
     return "dialed"
 
 
+def _budget_exhausted(repo, local_date: datetime.date) -> bool:
+    """True once the day's talk time reaches MAX_DAILY_CALL_MINUTES (warns once per day)."""
+    if repo.daily_call_minutes(local_date) < settings.MAX_DAILY_CALL_MINUTES:
+        return False
+    if local_date not in _budget_warned:
+        _budget_warned.add(local_date)
+        logger.warning(
+            "Daily call budget of %d minutes reached for %s; new calls are deferred",
+            settings.MAX_DAILY_CALL_MINUTES, local_date,
+        )
+    return True
+
+
 def _dial_ready_attempt(
-    repo, telephony, user, profile, attempt, now, enabled, late_by, stats, retry: bool
+    repo, telephony, user, profile, attempt, now, enabled, late_by, stats, retry: bool, local_date=None
 ) -> None:
     if telephony is None or attempt is None or attempt.status != "ready":
         return
@@ -81,6 +96,9 @@ def _dial_ready_attempt(
             return  # stays ready; resumes if the switch is turned back on within the grace period
         repo.update_call_attempt(attempt.id, status="skipped", detail=decision.reason)
         stats["skipped"] += 1
+        return
+    if local_date is not None and _budget_exhausted(repo, local_date):
+        stats["deferred"] += 1  # stays ready; goes out only if the budget frees up within the grace period
         return
     outcome = _dial(repo, telephony, user, attempt, now)
     if outcome == "dialed":
@@ -110,6 +128,8 @@ def start_test_call(
             )
         }
     local_date = now.astimezone(ZoneInfo(profile.timezone)).date()
+    if _budget_exhausted(repo, local_date):
+        return {"error": "Calls are temporarily unavailable. Please try again later."}
     attempt = repo.claim_test_slot(user_id, local_date, max_per_day=TEST_CALLS_PER_DAY)
     if attempt is None:
         return {"error": "You've used today's test calls. Try again tomorrow."}
@@ -274,6 +294,7 @@ def tick(
                 delta,
                 stats,
                 False,
+                local_date=local_date,
             )
         retry = repo.get_call_attempt(uid, local_date, "retry")
         if retry is not None and retry.status == "ready":
@@ -289,6 +310,7 @@ def tick(
                 late_by,
                 stats,
                 True,
+                local_date=local_date,
             )
 
         # 3. no status callback within DIAL_TIMEOUT counts as missed
@@ -334,6 +356,7 @@ def tick(
                     datetime.timedelta(0),
                     stats,
                     True,
+                    local_date=local_date,
                 )
 
         # 5. both calls missed: exactly one SMS

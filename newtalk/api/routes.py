@@ -35,6 +35,7 @@ from newtalk.config.interests import (
     TOPIC_SLUGS,
 )
 from newtalk.config.product import TRIAL_DAYS
+from newtalk.observability import CALL_METRICS_PATH, summarize_call_metrics
 from newtalk.db.repository import NewTalkRepository
 
 router = APIRouter(prefix="/api")
@@ -420,6 +421,23 @@ def delete_me(
 def create_invites(body: InvitesIn, repo: NewTalkRepository = Depends(get_repo)):
     codes = [repo.create_invite_code(note=body.note).code for _ in range(body.count)]
     return {"codes": codes}
+
+
+def _today_ist() -> datetime.date:
+    return datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
+@router.get("/admin/calls/summary", dependencies=[Depends(require_admin)])
+def admin_calls_summary(repo: NewTalkRepository = Depends(get_repo)):
+    """Today's attempts by status, talk minutes used, and p50/p95 voice-quality metrics."""
+    today = _today_ist()
+    return {
+        "date": today.isoformat(),
+        "attempts": repo.call_status_counts(today),
+        "minutes_used": round(repo.daily_call_minutes(today), 2),
+        "minutes_budget": settings.MAX_DAILY_CALL_MINUTES,
+        "metrics": summarize_call_metrics(CALL_METRICS_PATH),
+    }
 
 
 _telephony_cache = None

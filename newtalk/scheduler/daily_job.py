@@ -66,7 +66,7 @@ scheduler = BackgroundScheduler()
 
 # Everything under these first path segments belongs to the product, not the public landing page.
 _NON_LANDING_SEGMENTS = frozenset({
-    "app", "api", "ws", "health", "pipeline", "call", "briefing", "telephony", "docs", "openapi.json",
+    "app", "api", "ws", "health", "healthz", "pipeline", "call", "briefing", "telephony", "docs", "openapi.json",
 })
 LANDING_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -158,12 +158,44 @@ def run_full_pipeline() -> dict:
         "duration_estimate_sec": briefing["duration_estimate_sec"],
     }
     logger.info("=== Pipeline complete (active users: %d) ===", active_users)
+    global _last_pipeline_at
+    _last_pipeline_at = datetime.datetime.now(datetime.timezone.utc)
     return result
 
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/healthz")
+def healthz():
+    """Readiness: DB reachable and scheduler running. 503 + 'degraded' otherwise."""
+    from newtalk.config import settings
+    from sqlalchemy import text
+
+    try:
+        with get_repo().session_scope() as session:
+            session.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
+    scheduler_ok = bool(scheduler.running)
+    age = None
+    if _last_pipeline_at is not None:
+        age = int((datetime.datetime.now(datetime.timezone.utc) - _last_pipeline_at).total_seconds() // 60)
+    ok = db_ok and scheduler_ok
+    return JSONResponse(
+        {
+            "status": "ok" if ok else "degraded",
+            "db": db_ok,
+            "scheduler": scheduler_ok,
+            "last_pipeline_age_min": age,
+            "telephony": "exotel" if _telephony is not None else "none",
+            "calls_enabled": bool(settings.CALLS_ENABLED),
+        },
+        status_code=200 if ok else 503,
+    )
 
 
 @app.post("/pipeline/run", dependencies=[Depends(require_admin)])
@@ -238,6 +270,7 @@ def latest_briefing():
 
 _telephony = None
 _sms = None
+_last_pipeline_at = None
 
 
 def _init_delivery():
@@ -312,7 +345,9 @@ if LANDING_DIR.exists():
 
 
 def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    from newtalk.observability import configure_logging
+
+    configure_logging(json_logs=os.getenv("LOG_JSON", "0") == "1")
     from newtalk.auth.config_check import check_production_config
 
     try:
