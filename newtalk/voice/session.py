@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import re
-from typing import Protocol
+from typing import Awaitable, Callable, Protocol
 
 from newtalk.config.jiya import ASSISTANT_NAME, CLOSING_QA_INVITE, QA_SYSTEM_PROMPT
 from newtalk.config.jiya_i18n import phrases_for
@@ -60,6 +60,7 @@ class JiyaSession:
         timings: SessionTimings | None = None,
         barge_policy: BargeInPolicy | None = None,
         stt_sample_rate: int = 16000,
+        on_opt_out: Callable[[], Awaitable[None]] | None = None,
     ):
         """
         external_stt: transcripts arrive via submit_transcript()/speech_started() (browser
@@ -115,6 +116,10 @@ class JiyaSession:
         self._barge_watch: asyncio.Task | None = None
         self._user_activity_at = 0.0
         self.metrics = None
+        self.on_opt_out = on_opt_out
+        self._wrapup = False
+        self._closing = False
+        self._last_audio_end = 0.0
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
@@ -283,16 +288,22 @@ class JiyaSession:
 
     async def _play_tts(self, text: str):
         self.tts_cancel.clear()
+        first = True
         try:
             async for chunk in self.tts.synthesize_stream_cancellable(
                 text, self.tts_cancel
             ):
                 if self.tts_cancel.is_set():
                     break
+                if first and self.metrics:
+                    self.metrics.note_audio(self._clock.now())
+                first = False
                 await self.transport.send_audio(chunk)
         except Exception as exc:
             logger.error("TTS failed: %s", exc)
             await self.send_json({"type": "tts_error", "message": "voice unavailable"})
+        finally:
+            self._last_audio_end = self._clock.now()
 
     # ── barge-in / user input ─────────────────────────────────────────────────
 
@@ -438,11 +449,7 @@ class JiyaSession:
                         return
 
                 if self._is_goodbye(transcript):
-                    line = self.phrases["goodbye"].format(name=self.call_name or "")
-                    await self.send_json({"type": "goodbye", "text": line})
-                    await self._play_tts(line)
-                    await self.send_json({"type": "call_end"})
-                    self.running = False
+                    await self._close_call("goodbye", "user_goodbye")
                     return
 
                 try:
@@ -454,6 +461,9 @@ class JiyaSession:
                 await self._play_tts(answer)
                 if not self.tts_cancel.is_set():
                     await self.send_json({"type": "answer_end"})
+                if self._wrapup:
+                    await self._close_call("wrapup", "wrapup")
+                    return
             finally:
                 self._answering = False
 
@@ -463,6 +473,69 @@ class JiyaSession:
                     self._briefing_task is None or self._briefing_task.done()
                 ):
                     self._briefing_task = asyncio.create_task(self._run_briefing())
+
+    # ── closing, call limits, silence ─────────────────────────────────────────
+
+    async def _close_call(self, phrase_key: str, reason: str) -> None:
+        if self._closing or not self.running:
+            return
+        self._closing = True
+        self._answering = True  # parks the briefing loop so nothing overlaps the closing line
+        line = self.phrases[phrase_key].format(name=self.call_name or "")
+        await self.send_json({"type": "goodbye", "text": line})
+        await self._play_tts(line)
+        await self.send_json({"type": "call_end"})
+        if self.metrics:
+            self.metrics.ended_reason = reason
+        self.running = False
+
+    async def on_dtmf(self, digit: str) -> None:
+        if digit == "9" and not self._closing:
+            if self.on_opt_out is not None:
+                await self.on_opt_out()
+            self.tts_cancel.set()
+            interrupt = getattr(self.transport, "interrupt_now", None)
+            if interrupt is not None:
+                interrupt()
+            await self._close_call("stop_ack", "opt_out_dtmf")
+
+    async def _call_limit_watch(self) -> None:
+        t = self.timings
+        if not t.call_max_s:
+            return
+        await self._clock.sleep(t.wrapup_s or t.call_max_s)
+        if t.wrapup_s:
+            self._wrapup = True
+            if self.qa_mode and not self._answering:  # nothing else will close the call
+                await self._close_call("wrapup", "wrapup")
+            await self._clock.sleep(max(0.0, t.call_max_s - t.wrapup_s))
+        if self.running and not self._closing:
+            if self.metrics:
+                self.metrics.ended_reason = "max_duration"
+            self._closing = True
+            self.tts_cancel.set()  # stop synthesising; audio already queued still drains
+            await self.send_json({"type": "call_end"})
+            self.running = False
+
+    async def _idle_watch(self) -> None:
+        t = self.timings
+        prompted_at: float | None = None
+        while self.running:
+            await self._clock.sleep(0.25)
+            now = self._clock.now()
+            if not self.qa_mode or self._answering or self._closing:
+                prompted_at = None
+                self._last_audio_end = now
+                continue
+            quiet_since = max(self._last_audio_end, self._user_activity_at)
+            if prompted_at is not None and self._user_activity_at > prompted_at:
+                prompted_at = None
+            if prompted_at is None and now - quiet_since >= t.idle_prompt_s:
+                prompted_at = now
+                await self._play_tts(self.phrases["idle_prompt"])
+                self._last_audio_end = self._clock.now()
+            elif prompted_at is not None and now - max(quiet_since, prompted_at) >= t.idle_goodbye_s:
+                await self._close_call("idle_goodbye", "idle")
 
     # ── briefing ──────────────────────────────────────────────────────────────
 
@@ -490,7 +563,11 @@ class JiyaSession:
                 }
             )
 
-        while self.current_sentence_idx < len(self.script_sentences) and self.running:
+        while (
+            self.current_sentence_idx < len(self.script_sentences)
+            and self.running
+            and not self._wrapup
+        ):
             if self._answering:
                 await self._clock.sleep(0.1)
                 continue
@@ -528,6 +605,10 @@ class JiyaSession:
             ):
                 await self.send_json({"type": "sentence_end", "sentence_index": idx})
                 self.current_sentence_idx += 1
+
+        if self._wrapup and self.running:
+            await self._close_call("wrapup", "wrapup")
+            return
 
         if self.running and self.current_sentence_idx >= len(self.script_sentences):
             if self.prefetch_window is not None:
@@ -597,11 +678,17 @@ class JiyaSession:
             self.briefing = self.repo.get_briefing(briefing_id)
         stt_task = asyncio.create_task(self._stt_loop())
         self._briefing_task = asyncio.create_task(self._run_briefing())
+        watchers = [
+            asyncio.create_task(self._call_limit_watch()),
+            asyncio.create_task(self._idle_watch()),
+        ]
         try:
             while self.running:
                 await self._clock.sleep(0.5)
         finally:
             self.running = False
+            for task in watchers:
+                task.cancel()
             await self.audio_queue.put(None)
             if self._briefing_task:
                 self._briefing_task.cancel()
