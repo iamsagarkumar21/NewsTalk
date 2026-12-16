@@ -249,6 +249,11 @@ class User(Base):
         String, nullable=False, default="invite"
     )  # owner, invite, google
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    phone_e164 = Column(String, unique=True, nullable=True, index=True)
+    phone_verified_at = Column(DateTime, nullable=True)
+    plan = Column(String, nullable=False, default="trial", server_default="trial")  # trial | owner | paid
+    trial_started_at = Column(DateTime, nullable=True)
+    trial_ends_at = Column(DateTime, nullable=True)
 
     profile = relationship(
         "UserProfile",
@@ -380,3 +385,25 @@ class CallToken(Base):
     )
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
+
+
+class OtpChallenge(Base):
+    __tablename__ = "otp_challenges"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    phone_e164 = Column(String, nullable=False, index=True)
+    code_hash = Column(String, nullable=False)
+    ip = Column(String, nullable=True, index=True)
+    created_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    consumed_at = Column(DateTime, nullable=True)
+
+
+class TrialLedger(Base):
+    """Salted hash of every phone number that ever started a trial; survives account deletion."""
+
+    __tablename__ = "trial_ledger"
+
+    phone_hash = Column(String, primary_key=True)
+    first_trial_at = Column(DateTime, nullable=False)

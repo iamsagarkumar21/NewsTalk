@@ -100,9 +100,13 @@ class FallbackTTS:
             raise last_exc
 
 
-def tts_for(language: str, audio_format: str = "mp3") -> TTSProvider:
+def tts_for(language: str, audio_format: str = "mp3", sample_rate: int = 16000) -> TTSProvider:
     """Ordered provider chain for a language and the client's audio format."""
     if audio_format == "mp3":
         return FallbackTTS([EdgeTTSProvider(language)])
+    if audio_format == "pcm16":
+        from newtalk.voice.pcm import PcmTTS
+
+        return PcmTTS(FallbackTTS([EdgeTTSProvider(language)]), sample_rate)
     # Phone/PCM path: Deepgram Aura speaks English only.
     return FallbackTTS([DeepgramProvider()])

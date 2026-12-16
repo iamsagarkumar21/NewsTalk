@@ -52,6 +52,10 @@ PHRASES: dict[str, dict] = {
             "hang up",
             "thanks jiya",
         ],
+        "wrapup": "That's our five minutes. I'll catch you tomorrow, {name}. Take care!",
+        "idle_prompt": "Anything else you'd like to ask? Otherwise I'll let you go.",
+        "idle_goodbye": "Alright, I'll let you go. Same time tomorrow, {name}. Take care!",
+        "stop_ack": "Okay, I've paused your daily calls. You can switch them back on in the app anytime. Bye!",
         "qa_rules": (
             "Reply in warm, casual Indian English. Short sentences — you are speaking, not writing."
         ),
@@ -96,6 +100,10 @@ PHRASES: dict[str, dict] = {
             "थैंक्स जिया",
             "शुक्रिया जिया",
         ],
+        "wrapup": "आज के हमारे पाँच minute पूरे हुए। कल फिर मिलते हैं, {name}। Take care!",
+        "idle_prompt": "कुछ और पूछना है? नहीं तो मैं आपको जाने देती हूँ।",
+        "idle_goodbye": "ठीक है, मैं आपको जाने देती हूँ। कल same time पर, {name}। Take care!",
+        "stop_ack": "ठीक है, मैंने आपके daily calls रोक दिए हैं। जब चाहें app में दोबारा चालू कर सकते हैं। Bye!",
         "qa_rules": (
             "Reply in natural Hinglish like a friend on a call. SCRIPT RULE (a voice engine reads "
             "this): every Hindi word in Devanagari script, every English word, number and name in "
@@ -145,6 +153,10 @@ PHRASES: dict[str, dict] = {
             "that's all",
             "thanks jiya",
         ],
+        "wrapup": "Aaj ke hamare paanch minute poore hue. Kal phir milte hain, {name}. Take care!",
+        "idle_prompt": "Kuch aur poochna hai? Nahi toh main aapko jaane deti hoon.",
+        "idle_goodbye": "Theek hai, main aapko jaane deti hoon. Kal same time par, {name}. Take care!",
+        "stop_ack": "Theek hai, maine aapke daily calls rok diye hain. Jab chahein app mein dobara chalu kar sakte hain. Bye!",
         "qa_rules": (
             "Reply in natural Roman-script Hinglish like a friend on a call "
             "('Aaj Sensex 500 points gir gaya'). Short sentences. You are female: use feminine "
@@ -189,6 +201,10 @@ PHRASES: dict[str, dict] = {
             "धन्यवाद जिया",
             "शुक्रिया जिया",
         ],
+        "wrapup": "आज के हमारे पाँच मिनट पूरे हुए। कल फिर मिलेंगे, {name}। ध्यान रखिए!",
+        "idle_prompt": "क्या कुछ और पूछना है? नहीं तो मैं आपको जाने देती हूँ।",
+        "idle_goodbye": "ठीक है, मैं आपको जाने देती हूँ। कल इसी समय मिलेंगे, {name}। ध्यान रखिए!",
+        "stop_ack": "ठीक है, मैंने आपके रोज़ के कॉल रोक दिए हैं। जब चाहें ऐप में दोबारा चालू कर सकते हैं। नमस्ते!",
         "qa_rules": (
             "हिंदी में बोलिए, जैसे कोई समझदार दोस्त फोन पर बात करता है — आसान शब्द, छोटे वाक्य। "
             "अंग्रेज़ी नाम और तकनीकी शब्द Latin script में रख सकते हैं। आप महिला हैं: अपने लिए "

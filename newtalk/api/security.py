@@ -96,7 +96,7 @@ class RateLimiter:
 login_limiter = RateLimiter(max_events=10, window_seconds=600)
 
 
-# ── call tokens (single-use, 10 min) and Telegram link tokens (stateless, 30 min) ──────────────
+# ── call tokens (single-use, 10 min) and chat-link tokens (stateless, 30 min) ──────────────
 
 CALL_TOKEN_TTL_SECONDS = 600
 LINK_TOKEN_TTL_SECONDS = 1800
@@ -128,7 +128,7 @@ def redeem_call_token(repo: NewTalkRepository, token: str | None, now: float | N
 
 
 def sign_link_token(user_id: int, now: float | None = None) -> str:
-    """Telegram `/start` payload (<=64 chars, [A-Za-z0-9_-]) that binds a chat to a user."""
+    """Chat-bot `/start` payload (<=64 chars, [A-Za-z0-9_-]) that binds a chat to a user."""
     expires = int((now if now is not None else time.time()) + LINK_TOKEN_TTL_SECONDS)
     payload = f"{user_id}_{expires}"
     return f"{payload}_{_sign('link:' + payload)[:24]}"

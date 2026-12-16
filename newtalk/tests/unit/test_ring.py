@@ -7,6 +7,7 @@ import pytest
 
 from newtalk.api.security import redeem_call_token
 from newtalk.config import settings
+from newtalk.db.models import User
 from newtalk.db.repository import NewTalkRepository
 from newtalk.scheduler.ring import tick
 
@@ -42,6 +43,8 @@ def fake_assemble(user_id, repo):
 def make_user(repo, name="Sagar", call_time="21:30", tz="Asia/Kolkata", consent=True,
               paused=False, telegram=True, language="en"):
     user = repo.create_user(auth_provider="invite")
+    with repo.session_scope() as session:  # real invite redemption creates plan="owner"
+        session.get(User, user.id).plan = "owner"
     repo.upsert_profile(
         user.id, call_name=name, interests=["tech"], call_time=call_time, timezone=tz, language=language
     )
@@ -179,3 +182,47 @@ def test_hinglish_ring_text_is_localized(repo):
     tick(repo, now=at(21, 30), client=tg, assemble=fake_assemble)
     assert "Jiya" in tg.sent[0]["text"] and "Riya" in tg.sent[0]["text"]
     assert any("ऀ" <= ch <= "ॿ" for ch in tg.sent[0]["text"])
+
+
+def make_phone_user(repo, phone, trial_start=None, days=5, name="Asha"):
+    """Phone-OTP user, consented and Telegram-linked, due at 21:30 IST."""
+    user, _ = repo.get_or_create_phone_user(phone, datetime.datetime(2026, 10, 1))
+    repo.upsert_profile(
+        user.id, call_name=name, interests=["tech"], call_time="21:30",
+        timezone="Asia/Kolkata", language="en",
+    )
+    repo.set_consent(user.id, True)
+    repo.update_channel(user.id, telegram_chat_id=f"chat-{user.id}")
+    if trial_start is not None:
+        assert repo.start_trial(user.id, trial_start, days, f"h-{phone}")
+    return user
+
+
+def test_expired_trial_user_is_never_rung(repo):
+    now = at(21, 30)
+    now_naive = now.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    user = make_phone_user(repo, "+919876543210", now_naive - datetime.timedelta(days=6))
+    tg = FakeTelegram()
+    stats = tick(repo, now=now, client=tg, assemble=fake_assemble)
+    assert stats["assembled"] == 0 and stats["rung"] == 0 and tg.sent == []
+    assert repo.get_call_attempt(user.id, now.date(), "scheduled") is None
+
+
+def test_not_started_trial_user_is_never_rung(repo):
+    now = at(21, 30)
+    user = make_phone_user(repo, "+919876543211")  # consented, trial never started
+    tg = FakeTelegram()
+    stats = tick(repo, now=now, client=tg, assemble=fake_assemble)
+    assert stats["assembled"] == 0 and stats["rung"] == 0 and tg.sent == []
+    assert repo.get_call_attempt(user.id, now.date(), "scheduled") is None
+
+
+def test_active_trial_and_owner_users_are_still_rung(repo):
+    now = at(21, 30)
+    now_naive = now.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    active = make_phone_user(repo, "+919876543212", now_naive - datetime.timedelta(days=1))
+    owner = make_user(repo, name="Owner")
+    tg = FakeTelegram()
+    stats = tick(repo, now=now, client=tg, assemble=fake_assemble)
+    assert stats["assembled"] == 2
+    assert {m["chat_id"] for m in tg.sent} == {f"chat-{active.id}", f"chat-{owner.id}"}
