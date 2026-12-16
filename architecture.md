@@ -1,3 +1,6 @@
+> **Note (Part 4):** the Twilio phone path described below (`/ws/twilio`, `/voice/twiml`, `POST /call/phone`) was replaced by
+> Exotel outbound calls (`voice/exotel_call.py`, `telephony/`). See `CLAUDE.md` and `docs/superpowers/specs/2026-12-08-newzring-production-design.md`.
+
 # NewsTalk — Architecture & Design Document
 
 ## System Overview

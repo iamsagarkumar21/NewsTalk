@@ -8,13 +8,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 python3 -m newtalk.scheduler.daily_job
 ```
-API runs at `http://localhost:8000`. Manual triggers: `POST /pipeline/run`, `POST /call/start`, `POST /call/phone`.
+API runs at `http://localhost:8000`. Manual triggers: `POST /pipeline/run`, `POST /call/start` (admin key).
 
 ### Run voice server separately
 ```bash
 python3 -m newtalk.voice.call_app
 # WS: ws://localhost:8001/ws/client
-# Phone: POST http://localhost:8001/call/phone
 ```
 
 ### Run individual pipeline stages
@@ -43,7 +42,7 @@ The pipeline runs in five ordered stages:
 4. **Context** (`newtalk/context/context_engine.py`) — LLM builds grounded `StoryContext` (background, timeline, India angle) per cluster using tool-calling for optional web lookups.
 5. **Composition** (`newtalk/composer/script_composer.py`) — selects stories above `min_story_score` (default 4.0, max 8 stories) and composes a spoken briefing script for "Jiya". Selection diagnostics log to `logs/briefing_selection.jsonl`.
 
-**Voice layer** (`newtalk/voice/`) — FastAPI + WebSocket server. `JiyaSession` orchestrates Deepgram Nova-3 streaming STT (barge-in via VAD), TTS cancellation (<100ms), and a QA LLM for follow-up questions. Supports both local mic (`WebSocketTransport`) and Twilio phone calls (`TwilioTransport`, requires ngrok HTTPS).
+**Voice layer** (`newtalk/voice/`) — FastAPI + WebSocket server. `JiyaSession` orchestrates Deepgram Nova-3 streaming STT (barge-in via VAD), TTS cancellation (<100ms), and a QA LLM for follow-up questions. Supports the local mic (`WebSocketTransport`, dev only), the browser call, and Exotel phone calls (`voice/exotel_call.py`, `ExotelLine` over `PhoneTransport`).
 
 **DB** (`newtalk/db/`) — SQLAlchemy models + `NewTalkRepository`. All DB access goes through the repository; swapping to Postgres/Supabase = change `DATABASE_URL` only. Key tables: `raw_articles`, `story_clusters`, `cluster_members`, `importance_scores`, `story_contexts`, `briefings`.
 
@@ -64,7 +63,7 @@ The pipeline runs in five ordered stages:
 
 `YOUTUBE_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_2`, `DEEPGRAM_API_KEY`, `REDDIT_USER_AGENT`
 
-Optional: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `TWILIO_TO_NUMBER`, `PUBLIC_BASE_URL` (ngrok HTTPS for Twilio), `DATABASE_URL` (defaults to `sqlite:///newtalk.db` relative to `newtalk/`).
+Optional: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `PUBLIC_BASE_URL` (public HTTPS origin for Exotel and the browser mic), `DATABASE_URL` (defaults to `sqlite:///newtalk.db` relative to `newtalk/`).
 
 ## Multi-user dashboard, ring and browser call
 

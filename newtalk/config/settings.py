@@ -33,14 +33,8 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 DEEPGRAM_API_KEY = os.getenv("DEEPGRAM_API_KEY")
 
-# Twilio phone calls (Jiya rings your phone)
-TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
-TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
-TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER")  # e.g. +1xxxxxxxxxx
-USER_PHONE_NUMBER = os.getenv(
-    "USER_PHONE_NUMBER"
-)  # your Indian mobile, e.g. +91xxxxxxxxxx
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL")  # ngrok HTTPS URL for Twilio webhooks
+# Public HTTPS origin of this server (Exotel stream + status webhook, browser mic)
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL")
 
 # Dashboard session signing and admin endpoints
 SESSION_SECRET = os.getenv("SESSION_SECRET")

@@ -63,7 +63,6 @@ Voice quality: `python scripts/call_report.py` (reads `logs/call_metrics.jsonl`)
 - **Never rotate `PHONE_HASH_PEPPER`** once users exist: it keys the one-trial-per-phone ledger.
 - `EXOTEL_STATUS_SECRET`: change it in `.env` and restart; new calls carry the new key in their status callback.
 
-## 12. Legacy Twilio path
-- `voice/phone_call.py`, `POST /call/phone` (admin) and `voice/call_app.py` still exist for development.
-  The production image excludes `twilio` and `sounddevice` (`requirements-prod.txt`), so those endpoints do not work
-  there. Delivery in production is Exotel only.
+## 12. Legacy Twilio path (removed)
+- The Twilio path (`voice/phone_call.py`, `POST /call/phone`, `/ws/twilio`) was removed. Delivery is Exotel only.
+  `voice/call_app.py` remains as a dev-only local-mic server; the production image excludes `sounddevice`.

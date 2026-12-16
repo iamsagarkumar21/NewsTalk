@@ -208,32 +208,6 @@ def trigger_pipeline():
         return JSONResponse({"error": str(exc)}, status_code=500)
 
 
-@app.post("/call/phone", dependencies=[Depends(require_admin)])
-def trigger_phone_call(briefing_id: int | None = None):
-    """Ring user's phone via Twilio — Jiya delivers briefing on answer."""
-    from newtalk.voice.phone_call import place_phone_call, twilio_configured
-    from newtalk.config.settings import PUBLIC_BASE_URL
-
-    if not twilio_configured():
-        return JSONResponse({
-            "error": "Twilio not configured",
-            "need": ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER",
-                     "USER_PHONE_NUMBER", "PUBLIC_BASE_URL"],
-            "setup": "1) twilio.com signup  2) buy a number  3) ngrok http 8001  4) set PUBLIC_BASE_URL",
-        }, status_code=400)
-
-    repo = NewTalkRepository(DATABASE_URL)
-    briefing = repo.get_briefing(briefing_id) if briefing_id else repo.get_latest_briefing()
-    if not briefing:
-        return JSONResponse({"error": "No briefing. Run /pipeline/run first."}, status_code=404)
-
-    try:
-        call_sid = place_phone_call(briefing.id)
-        return {"status": "calling", "assistant": "Jiya", "call_sid": call_sid, "briefing_id": briefing.id}
-    except Exception as exc:
-        return JSONResponse({"error": str(exc)}, status_code=500)
-
-
 @app.post("/call/start", dependencies=[Depends(require_admin)])
 def start_call(briefing_id: int | None = None):
     """Return WebSocket URL to connect for the voice briefing."""
@@ -248,8 +222,7 @@ def start_call(briefing_id: int | None = None):
         "assistant": "Jiya",
         "instructions": (
             "Terminal 1: python3 -m newtalk.voice.call_app\n"
-            "Terminal 2: python3 -m newtalk.voice.ws_client\n"
-            "Or phone: POST /call/phone"
+            "Terminal 2: python3 -m newtalk.voice.ws_client"
         ),
     }
 

@@ -1,7 +1,7 @@
 # NewsTalk — Agent Instructions
 
 ## Project Overview
-AI Personal Intelligence Briefing Agent delivering daily voice calls from "Jiya" — an AI analyst that ingests real news, deduplicates/clusters coverage, scores importance via hybrid rule+LLM rubric, builds grounded context, composes spoken briefings, and delivers via interruptible voice (WebSocket + Twilio). India-first design, local SQLite storage (Supabase-ready).
+AI Personal Intelligence Briefing Agent delivering daily voice calls from "Jiya" — an AI analyst that ingests real news, deduplicates/clusters coverage, scores importance via hybrid rule+LLM rubric, builds grounded context, composes spoken briefings, and delivers via interruptible voice (Exotel phone calls, browser call, local WebSocket). India-first design, local SQLite storage (Supabase-ready).
 
 ## Developer Commands
 
@@ -11,14 +11,12 @@ python3 -m newtalk.scheduler.daily_job
 # API at http://localhost:8000
 # POST /pipeline/run  — manual trigger
 # POST /call/start    — WebSocket URL for voice
-# POST /call/phone    — ring phone via Twilio
 ```
 
 ### Run Voice Server Separately
 ```bash
 python3 -m newtalk.voice.call_app
 # WS: ws://localhost:8001/ws/client
-# Phone: POST http://localhost:8001/call/phone
 ```
 
 ### Run Individual Pipeline Stages
@@ -52,7 +50,7 @@ python3 -m newtalk.voice.ws_client
 ## Environment Variables (`.env` in `newtalk/` or project root)
 
 Required: `YOUTUBE_API_KEY`, `GROQ_API_KEY`, `GROQ_API_KEY_2`, `DEEPGRAM_API_KEY`, `REDDIT_USER_AGENT`
-Optional: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `TWILIO_*`, `PUBLIC_BASE_URL` (ngrok HTTPS), `DATABASE_URL`
+Optional: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `EXOTEL_*`, `PUBLIC_BASE_URL` (public HTTPS), `DATABASE_URL`
 
 ## Architecture Highlights
 
@@ -66,7 +64,7 @@ Optional: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `TWILIO_*`, `PUBLIC_BASE_URL` 
 ## Key Entry Points
 
 - `newtalk/scheduler/daily_job.py` — APScheduler + FastAPI orchestrator (main entry)
-- `newtalk/voice/call_app.py` — Unified WebSocket server (client + Twilio)
+- `newtalk/voice/call_app.py` — Local-mic WebSocket server (dev only)
 - `newtalk/composer/script_composer.py` — Story selection + script composition
 - `newtalk/ingestion/run_ingestion.py` — All source ingestion
 
@@ -87,7 +85,7 @@ Tests use in-memory SQLite (`sqlite:///:memory:`). No external services mocked �
 ## Operational Gotchas
 
 1. **Two Groq Keys**: `GROQ_API_KEY` (primary) and `GROQ_API_KEY_2` (QA role isolation) — both required
-2. **PUBLIC_BASE_URL**: Must be HTTPS ngrok URL for Twilio webhooks (`ngrok http 8001`)
+2. **PUBLIC_BASE_URL**: Must be the public HTTPS origin (Exotel stream and status webhook); `ngrok http 8000` or Cloudflare Tunnel for local tests
 3. **Database Path**: `DATABASE_URL=sqlite:///newtalk.db` resolves relative to `newtalk/` dir via `settings.py`
 4. **Voice Port**: Always `PORT + 1` (8001 if PORT=8000)
 5. **Freshness Window**: Default 24h, configurable in `freshness_config.yaml` or `FRESHNESS_WINDOW_HOURS` env

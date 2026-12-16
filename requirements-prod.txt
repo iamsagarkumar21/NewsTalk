@@ -1,4 +1,4 @@
-# Production image dependencies: requirements.txt minus dev-only sounddevice and the legacy twilio path,
+# Production image dependencies: requirements.txt minus dev-only sounddevice,
 # plus miniaudio (PCM decoding for phone TTS). Pinned to the versions the unit suite passes on.
 # torch (a sentence-transformers dependency) is installed separately from the CPU index; see Dockerfile.
 fastapi==0.139.0

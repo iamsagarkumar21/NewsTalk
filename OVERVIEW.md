@@ -52,7 +52,7 @@ needed. No generic "this matters because..." filler. At most 6 stories per call.
   and when segments fail Jiya falls back to a plain headline line. One of the two Groq keys is invalid.
 - **Phone calls cost money.** Exotel is paid per minute; `MAX_DAILY_CALL_MINUTES` caps daily spend.
 - **Free TTS is unofficial** (Microsoft endpoint) and can throttle or change. No ffmpeg, so Hindi voice
-  works only in the browser path, not on Twilio.
+  works in the browser and Exotel paths.
 - **Echo.** Without headphones, Jiya's voice can leak into the mic; echo cancellation helps but is not perfect.
 - **Hinglish script is a bet:** Devanagari+Latin mixed text reads best with the Hindi voice, but the
   final voice choice is still pending the owner's listening test.

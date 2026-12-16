@@ -11,7 +11,7 @@ Two paths: **Docker + Caddy on a VPS** (production, section A) and the **local d
 4. `export DOMAIN=jiya.example.com && docker compose up -d --build`
 5. Check `curl https://$DOMAIN/healthz`, then follow `docs/LAUNCH_CHECKLIST.md`. Operations: `docs/RUNBOOK.md`.
 
-The image uses `requirements-prod.txt` (no `sounddevice`, no `twilio`) and keeps the SQLite DB in the `newzring-data` volume.
+The image uses `requirements-prod.txt` (no `sounddevice`) and keeps the SQLite DB in the `newzring-data` volume.
 Kill switch: `CALLS_ENABLED=0`.
 
 ---
