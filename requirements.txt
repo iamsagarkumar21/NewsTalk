@@ -19,3 +19,4 @@ numpy
 edge-tts
 httpx
 pytest
+miniaudio

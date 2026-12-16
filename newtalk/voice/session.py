@@ -459,6 +459,9 @@ class JiyaSession:
             await self.send_json(
                 {"type": "speaking", "sentence_index": idx, "text": sentence}
             )
+            prefetch = getattr(self.tts, "prefetch", None)
+            if prefetch is not None and idx + 1 < len(self.script_sentences):
+                prefetch(self.script_sentences[idx + 1])  # synthesize the next chunk while this one plays
             await self._play_tts(sentence)
 
             if (
@@ -556,6 +559,8 @@ class JiyaSession:
         self.tts_cancel.set()
         await self.audio_queue.put(None)
         await self.transcript_queue.put(None)
+        close = getattr(self.tts, "close", None)
+        close and close()
 
 
 class WebSocketTransport:
