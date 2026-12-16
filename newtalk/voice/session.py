@@ -20,6 +20,7 @@ from newtalk.db.repository import NewTalkRepository
 from newtalk.llm.date_context import get_date_context
 from newtalk.llm.litellm_client import call_llm
 from newtalk.memory.memory_store import MemoryStore
+from newtalk.voice.barge_in import BargeInPolicy, Decision
 from newtalk.voice.clock import Clock, RealClock
 from newtalk.voice.intents import ACK, CONTINUE, PAUSE, REPEAT, SKIP, classify_utterance
 from newtalk.voice.stt_client import BROWSER_STT_LANGUAGES
@@ -57,6 +58,8 @@ class JiyaSession:
         min_chunk_chars: int = 0,
         clock: Clock | None = None,
         timings: SessionTimings | None = None,
+        barge_policy: BargeInPolicy | None = None,
+        stt_sample_rate: int = 16000,
     ):
         """
         external_stt: transcripts arrive via submit_transcript()/speech_started() (browser
@@ -87,7 +90,7 @@ class JiyaSession:
         if not external_stt:
             from newtalk.voice.stt_client import DeepgramSTTClient
 
-            self.stt = DeepgramSTTClient(language=language)
+            self.stt = DeepgramSTTClient(language=language, sample_rate=stt_sample_rate)
 
         self.briefing = None
         self.script_sentences: list[str] = []
@@ -108,6 +111,10 @@ class JiyaSession:
         self._barge_deadline = 0.0
         self._handling_speech = asyncio.Lock()
         self._briefing_task: asyncio.Task | None = None
+        self.barge_policy = barge_policy
+        self._barge_watch: asyncio.Task | None = None
+        self._user_activity_at = 0.0
+        self.metrics = None
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
@@ -289,20 +296,70 @@ class JiyaSession:
 
     # ── barge-in / user input ─────────────────────────────────────────────────
 
+    # ── speech events (called by the STT loop, a transport, or a test) ───────────
+
+    def on_vad_start(self) -> None:
+        self._user_activity_at = self._clock.now()
+        if self.barge_policy is None:
+            self.speech_started()
+            return
+        self.barge_policy.on_vad_start(self._clock.now())
+        if self._barge_watch is None or self._barge_watch.done():
+            self._barge_watch = asyncio.get_running_loop().create_task(self._watch_vad())
+
+    async def _watch_vad(self) -> None:
+        while self.running and self.barge_policy is not None and self.barge_policy.active:
+            await self._clock.sleep(0.05)
+            if self.barge_policy.tick(self._clock.now()) is Decision.INTERRUPT:
+                self.speech_started()
+                return
+
+    def on_interim(self, text: str) -> None:
+        if self.barge_policy is None or not text.strip():
+            return
+        self._user_activity_at = self._clock.now()
+        if self._is_echo(text):  # Jiya's own voice leaking back into the mic
+            return
+        if self.barge_policy.on_interim(text, self._clock.now()) is Decision.INTERRUPT:
+            self.speech_started()
+
+    def on_final(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            return
+        self._user_activity_at = self._clock.now()
+        if self.barge_policy is not None:
+            decision = self.barge_policy.on_final(text, self._clock.now())
+            if decision is Decision.DISMISS:
+                if self.metrics:
+                    self.metrics.backchannels += 1
+                return
+            if decision is Decision.INTERRUPT:
+                self.speech_started()
+        self.transcript_queue.put_nowait(text)
+
     def speech_started(self):
-        """User started talking: stop audio now; resume later if no words follow."""
+        """The caller took the floor: stop audio now; resume later if no words follow."""
         if not self.running:
             return
-        loop = asyncio.get_running_loop()
+        now = self._clock.now()
+        already = self.tts_cancel.is_set()
         self.tts_cancel.set()
-        self._barge_deadline = self._clock.now() + self.timings.barge_resume_s
+        interrupt = getattr(self.transport, "interrupt_now", None)
+        if interrupt is not None:
+            interrupt()
+        self._barge_deadline = now + self.timings.barge_resume_s
+        if already:
+            return
+        if self.metrics:
+            self.metrics.note_interrupt(now)
         if self.prefetch_window is not None and not self.qa_mode:
             # resume at the interrupted chunk only if it had barely started, else the next one
-            elapsed = self._clock.now() - self._started_at
+            elapsed = now - self._started_at
             base = max(self._started_idx, 0)
             self.current_sentence_idx = base if elapsed < 2.5 else base + 1
         # tell the client to drop whatever it has buffered right now
-        loop.create_task(self.send_json({"type": "flush"}))
+        asyncio.get_running_loop().create_task(self.send_json({"type": "flush"}))
 
     def _is_echo(self, text: str) -> bool:
         """True when the "user" is mostly Jiya's own voice leaking back into the mic."""
@@ -508,12 +565,12 @@ class JiyaSession:
                 return
 
             def on_speech_started():
-                loop.call_soon_threadsafe(self.speech_started)
+                loop.call_soon_threadsafe(self.on_vad_start)
 
             def on_transcript(text: str, is_final: bool):
-                if is_final and text.strip():
+                if text.strip():
                     loop.call_soon_threadsafe(
-                        self.transcript_queue.put_nowait, text.strip()
+                        self.on_final if is_final else self.on_interim, text.strip()
                     )
 
             async def audio_iter():
