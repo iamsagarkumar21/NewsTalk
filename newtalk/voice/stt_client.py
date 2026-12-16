@@ -19,13 +19,13 @@ STT_LANGUAGES = {"en": "en-IN", "hinglish": "multi", "hi": "hi"}
 BROWSER_STT_LANGUAGES = {"en": "en-IN", "hinglish": "hi-IN", "hi": "hi-IN"}
 
 
-def stt_url(language: str = "en") -> str:
+def stt_url(language: str = "en", sample_rate: int = 16000) -> str:
     return (
         "wss://api.deepgram.com/v1/listen"
         "?model=nova-3"
         f"&language={STT_LANGUAGES.get(language, 'en-IN')}"
         "&encoding=linear16"
-        "&sample_rate=16000"
+        f"&sample_rate={sample_rate}"
         "&channels=1"
         "&interim_results=true"
         "&vad_events=true"
@@ -40,8 +40,9 @@ DEEPGRAM_STT_URL = stt_url("en")
 class DeepgramSTTClient:
     """Streaming speech-to-text over WebSocket."""
 
-    def __init__(self, api_key: str | None = None, language: str = "en"):
+    def __init__(self, api_key: str | None = None, language: str = "en", sample_rate: int = 16000):
         self.language = language
+        self.sample_rate = sample_rate
         self.api_key = api_key or DEEPGRAM_API_KEY
         if not self.api_key:
             raise EnvironmentError("DEEPGRAM_API_KEY must be set in .env")
@@ -63,7 +64,7 @@ class DeepgramSTTClient:
         headers = {"Authorization": f"Token {self.api_key}"}
 
         async with websockets.connect(
-            stt_url(self.language),
+            stt_url(self.language, self.sample_rate),
             additional_headers=headers,
             ping_interval=20,
         ) as ws:
