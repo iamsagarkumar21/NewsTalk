@@ -96,10 +96,9 @@ class RateLimiter:
 login_limiter = RateLimiter(max_events=10, window_seconds=600)
 
 
-# ── call tokens (single-use, 10 min) and chat-link tokens (stateless, 30 min) ──────────────
+# ── call tokens (single-use, 10 min) ──────────────
 
 CALL_TOKEN_TTL_SECONDS = 600
-LINK_TOKEN_TTL_SECONDS = 1800
 
 
 def issue_call_token(
@@ -125,23 +124,3 @@ def redeem_call_token(repo: NewTalkRepository, token: str | None, now: float | N
         return None
     when = datetime.datetime.utcfromtimestamp(now) if now is not None else None
     return repo.consume_call_token(jti, now=when)
-
-
-def sign_link_token(user_id: int, now: float | None = None) -> str:
-    """Chat-bot `/start` payload (<=64 chars, [A-Za-z0-9_-]) that binds a chat to a user."""
-    expires = int((now if now is not None else time.time()) + LINK_TOKEN_TTL_SECONDS)
-    payload = f"{user_id}_{expires}"
-    return f"{payload}_{_sign('link:' + payload)[:24]}"
-
-
-def verify_link_token(token: str | None, now: float | None = None) -> int | None:
-    try:
-        user_part, expires_part, sig = (token or "").split("_")
-        payload = f"{user_part}_{expires_part}"
-        if not hmac.compare_digest(sig, _sign("link:" + payload)[:24]):
-            return None
-        if int(expires_part) < (now if now is not None else time.time()):
-            return None
-        return int(user_part)
-    except (ValueError, RuntimeError):
-        return None

@@ -42,9 +42,7 @@ USER_PHONE_NUMBER = os.getenv(
 )  # your Indian mobile, e.g. +91xxxxxxxxxx
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL")  # ngrok HTTPS URL for Twilio webhooks
 
-# Telegram "ring" bot, dashboard session signing and admin endpoints
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-TELEGRAM_BOT_USERNAME = os.getenv("TELEGRAM_BOT_USERNAME")
+# Dashboard session signing and admin endpoints
 SESSION_SECRET = os.getenv("SESSION_SECRET")
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY")
 PHONE_HASH_PEPPER = os.getenv("PHONE_HASH_PEPPER")

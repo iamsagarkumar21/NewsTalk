@@ -834,25 +834,6 @@ class NewTalkRepository:
                 .all()
             )
 
-    def unlink_chat(self, chat_id: str) -> None:
-        """A Telegram chat belongs to one user; clear any previous binding."""
-        with self.session_scope() as session:
-            for row in (
-                session.query(NotificationChannel)
-                .filter_by(telegram_chat_id=str(chat_id))
-                .all()
-            ):
-                row.telegram_chat_id = None
-
-    def get_user_id_by_chat(self, chat_id: str) -> int | None:
-        with self.session_scope() as session:
-            row = (
-                session.query(NotificationChannel)
-                .filter_by(telegram_chat_id=str(chat_id))
-                .first()
-            )
-            return row.user_id if row else None
-
     def get_call_attempt(
         self, user_id: int, local_date: datetime.date, slot: str
     ) -> CallAttempt | None:

@@ -1,4 +1,4 @@
-"""Call-me-now, Telegram linking, transcripts and retention."""
+"""Call-me-now (dev browser flow), transcripts and retention."""
 
 import datetime
 
@@ -10,7 +10,6 @@ from newtalk.api import security
 from newtalk.api.routes import router
 from newtalk.config import settings
 from newtalk.db.repository import NewTalkRepository
-from newtalk.notify import telegram
 from newtalk.scheduler import ring
 
 PROFILE = {
@@ -25,7 +24,6 @@ PROFILE = {
 @pytest.fixture(autouse=True)
 def _cfg(monkeypatch):
     monkeypatch.setattr(settings, "SESSION_SECRET", "s3cret")
-    monkeypatch.setattr(settings, "TELEGRAM_BOT_USERNAME", "stayInNews_bot")
     monkeypatch.setattr(settings, "PUBLIC_BASE_URL", "https://jiya.example")
     security.login_limiter._events.clear()
 
@@ -84,60 +82,6 @@ def test_call_now_returns_redeemable_token_and_limits_to_three(app, repo, stub_a
     assert c.post("/api/me/call").status_code == 200
     fourth = c.post("/api/me/call")
     assert fourth.status_code == 429 and "3 test calls" in fourth.json()["detail"]
-
-
-def test_telegram_link_flow(app, repo):
-    c, uid = signed_in(app, repo, consent=False)
-    assert repo.get_channel(uid) is None or not repo.get_channel(uid).telegram_chat_id
-    token = security.sign_link_token(uid)
-    assert security.verify_link_token(token) == uid
-
-    class Bot:
-        def __init__(self):
-            self.sent = []
-
-        def send_message(self, chat_id, text, button=None):
-            self.sent.append((chat_id, text))
-
-    bot = Bot()
-    telegram.handle_update(
-        {"message": {"text": f"/start {token}", "chat": {"id": 4242}}}, repo, bot
-    )
-    assert "Connected, Sagar" in bot.sent[0][1]
-    assert repo.get_channel(uid).telegram_chat_id == "4242"
-
-    telegram.handle_update({"message": {"text": "/stop", "chat": {"id": 4242}}}, repo, bot)
-    assert c.get("/api/me").json()["paused"] is True
-    telegram.handle_update({"message": {"text": "/resume", "chat": {"id": 4242}}}, repo, bot)
-    assert c.get("/api/me").json()["paused"] is False
-
-
-def test_link_token_expires_and_rejects_forgery(repo):
-    token = security.sign_link_token(7, now=1000)
-    assert security.verify_link_token(token, now=1000) == 7
-    assert security.verify_link_token(token, now=1000 + 99999) is None
-    assert security.verify_link_token(token.replace("7_", "8_", 1), now=1000) is None
-    assert security.verify_link_token("junk") is None
-
-
-def test_chat_belongs_to_one_user(repo):
-    a = repo.create_user(auth_provider="invite")
-    b = repo.create_user(auth_provider="invite")
-    for u in (a, b):
-        repo.upsert_profile(u.id, call_name="x", interests=["tech"])
-
-    class Bot:
-        def send_message(self, *a, **k):
-            pass
-
-    telegram.handle_update(
-        {"message": {"text": f"/start {security.sign_link_token(a.id)}", "chat": {"id": 1}}}, repo, Bot()
-    )
-    telegram.handle_update(
-        {"message": {"text": f"/start {security.sign_link_token(b.id)}", "chat": {"id": 1}}}, repo, Bot()
-    )
-    assert repo.get_user_id_by_chat("1") == b.id
-    assert repo.get_channel(a.id).telegram_chat_id is None
 
 
 def test_transcripts_are_listed_only_for_owner(app, repo, stub_assemble):

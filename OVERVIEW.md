@@ -1,7 +1,7 @@
 # Jiya: what we built, how it runs, where it is limited
 
 Jiya is a personal news call. A user signs up on a dashboard (name, topics, call time, language),
-and at that time gets a Telegram "ring". Tapping Answer opens a browser call in which Jiya speaks a
+and at that time gets a phone call (Exotel) in which Jiya speaks a
 short, personalised briefing in English, Hinglish or Hindi, and can be interrupted and questioned.
 
 ## 1. What is used for what
@@ -14,12 +14,12 @@ short, personalised briefing in English, Hinglish or Hindi, and can be interrupt
 | Context | LLM + web tools | Background, timeline, "why it matters" per story | Free tier |
 | Segments | LLM (batched, cached) | One short spoken text per story and language, with attribution rules | Free tier |
 | Personalisation | Python rules + one LLM call at profile save | Interest categories + keywords; selection, repeat suppression | Free |
-| Ring | Telegram bot (long polling) | Free "phone ring" with an Answer button | Free |
+| Ring | Exotel outbound call + media stream | Real phone call to the user's number | Paid per minute |
 | Voice out | `edge-tts` (hi-IN Swara, en-IN Neerja) | Spoken audio, streamed as MP3 chunks | Free, unofficial |
 | Voice in | Deepgram Nova-3 streaming (`multi` for Hinglish) | Live transcription, speech-start detection (barge-in) | Credits |
 | Q&A | Groq `gpt-oss-20b`, grounded in the current story | Answers questions, 1-2 sentences | Free tier |
 | App | FastAPI + SQLite + APScheduler, static dashboard | API, scheduler, WebSocket call, storage | Free |
-| Exposure | ngrok / Cloudflare Tunnel | HTTPS for mic access and Telegram button | Free |
+| Exposure | ngrok / Cloudflare Tunnel | public wss:// for Exotel; HTTPS for mic access | Free |
 
 ## 2. How a day runs
 
@@ -30,7 +30,7 @@ short, personalised briefing in English, Hinglish or Hindi, and can be interrupt
 
 every minute            Scheduler tick
   T-10 min  pick the user's stories (only followed topics + max one must-know), assemble script
-  T         Telegram ring with Answer button          (one reminder if missed after 10 min)
+  T         Exotel dials the user                     (one retry after 10 min, then one SMS)
 
 on Answer               Browser call over WebSocket
   single-use token -> Jiya speaks chunk by chunk (client acks, server stays 2 chunks ahead)
@@ -50,7 +50,7 @@ needed. No generic "this matters because..." filler. At most 6 stories per call.
 
 - **Free LLM quota is the ceiling.** Groq rate-limits hit during real runs; a full pipeline took ~40 min,
   and when segments fail Jiya falls back to a plain headline line. One of the two Groq keys is invalid.
-- **No real phone calls.** Free tiers cannot dial Indian numbers; users need Telegram and a browser.
+- **Phone calls cost money.** Exotel is paid per minute; `MAX_DAILY_CALL_MINUTES` caps daily spend.
 - **Free TTS is unofficial** (Microsoft endpoint) and can throttle or change. No ffmpeg, so Hindi voice
   works only in the browser path, not on Twilio.
 - **Echo.** Without headphones, Jiya's voice can leak into the mic; echo cancellation helps but is not perfect.

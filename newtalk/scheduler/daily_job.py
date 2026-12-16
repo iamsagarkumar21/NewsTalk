@@ -26,7 +26,6 @@ for _p in [Path(__file__).resolve().parent.parent / ".env",
         break
 
 import os
-import threading
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -63,7 +62,6 @@ app.include_router(call_router)
 app.include_router(exotel_router)
 app.include_router(exotel_status_router)
 scheduler = BackgroundScheduler()
-_stop_telegram = threading.Event()
 
 
 # Everything under these first path segments belongs to the product, not the public landing page.
@@ -303,23 +301,6 @@ def _schedule_jobs():
     )
     scheduler.start()
     logger.info("Pipeline at hours %s %s; ring tick every 60s", hours, DAILY_CRON_TZ)
-
-
-def _start_telegram_poller():
-    from newtalk.config import settings
-
-    if not settings.TELEGRAM_BOT_TOKEN:
-        logger.info("TELEGRAM_BOT_TOKEN not set — Telegram ring disabled")
-        return
-    from newtalk.notify.telegram import TelegramClient, poll_forever
-
-    threading.Thread(
-        target=poll_forever,
-        args=(get_repo(), _stop_telegram, TelegramClient()),
-        daemon=True,
-        name="telegram-poller",
-    ).start()
-    logger.info("Telegram poller started")
 
 
 if WEB_DIR.exists():

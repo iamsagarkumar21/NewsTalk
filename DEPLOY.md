@@ -1,6 +1,6 @@
 # Running Jiya for real users (free tier)
 
-One process serves the dashboard, the API, the scheduler, the Telegram poller and the browser-call
+One process serves the dashboard, the API, the scheduler, the Exotel call WebSocket and the dev browser-call
 WebSocket on a single port, so one HTTPS tunnel is all you need.
 
 ## 1. Configure
@@ -12,16 +12,17 @@ Phone sign-in: set `PHONE_HASH_PEPPER` (32+ random chars, same generator) before
 never rotate it afterwards: it keys the one-trial-per-phone ledger, so changing it hands every number a new
 trial. If it is unset the app falls back to `SESSION_SECRET`, so rotating `SESSION_SECRET` would silently
 reset that enforcement too.
-Telegram (removed in Part 4): BotFather -> `/newbot`, put the token and bot username in `.env`. No webhook is required.
+Phone calls: set `TELEPHONY_PROVIDER=exotel` plus the `EXOTEL_*` variables (see `newtalk/.env.example`). Without a provider the
+scheduler still prepares briefings but places no calls.
 
 ## 2. Start the server
 ```bash
 .venv/bin/python -m newtalk.scheduler.daily_job      # http://localhost:8000
 ```
 It runs the shared pipeline at `PIPELINE_HOURS` (default 06:00, 13:00, 19:00 IST), ticks the call
-scheduler every minute, polls Telegram (until Part 4), and purges text older than 30 days at 03:30.
+scheduler every minute, dials due users, and purges text older than 30 days at 03:30.
 
-## 3. Expose it over HTTPS (browser microphones need HTTPS; so do Telegram buttons (until Part 4))
+## 3. Expose it over HTTPS (Exotel needs a public `wss://` URL; browser microphones need HTTPS too)
 Cloudflare quick tunnel (free, no account):
 ```bash
 cloudflared tunnel --url http://localhost:8000
@@ -67,6 +68,6 @@ scripts/backup_db.sh                                   # online-safe copy into .
 
 ## Limits to know
 - Free TTS (`edge-tts`) is an unofficial Microsoft endpoint: fine for a demo, replace before scaling.
-- Phone (PSTN) calls are not available on free tiers; delivery is Telegram ring (until Part 4) + browser call.
+- Phone (PSTN) calls are not available on free tiers; delivery is an Exotel phone call (paid) or the dev-only browser call (`ALLOW_BROWSER_CALL=1`).
 - Groq free-tier rate limits are the real capacity ceiling; segments are cached per story and
   language so cost scales with stories x languages, not users.

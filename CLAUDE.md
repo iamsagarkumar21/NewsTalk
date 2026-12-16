@@ -72,10 +72,10 @@ Users sign in at `/app/` with their **phone number + SMS OTP** (India, +91), com
 (name, topics/free text, call time and language `en`/`hinglish`/`hi`) and consent; consent starts a
 **5-day free trial** (one trial per phone, enforced through a hashed-phone ledger that survives account
 deletion; a number already in the ledger reads as an expired trial). Invite-code login remains for testers only
-(`ALLOW_INVITE_LOGIN=1`, API/scripts via `POST /api/session`; the SPA is phone-only). Telegram is a leftover
-delivery channel removed in Part 4. Everything runs in one process
+(`ALLOW_INVITE_LOGIN=1`, API/scripts via `POST /api/session`; the SPA is phone-only). Telegram has been removed;
+delivery is an Exotel phone call. Everything runs in one process
 (`python3 -m newtalk.scheduler.daily_job`, port 8000): dashboard (`newtalk/web/`), API
-(`newtalk/api/routes.py`), scheduler, Telegram poller and the call WebSocket `/ws/call`.
+(`newtalk/api/routes.py`), scheduler, the Exotel stream WebSocket `/ws/exotel/{token}` and the dev call WebSocket `/ws/call`.
 
 Code map: `newtalk/auth/` (OTP service, phone normalisation/hashing, `SmsProvider` console|msg91),
 `newtalk/accounts/` (trial state, `is_entitled`; the scheduler never rings users outside their trial),
@@ -104,8 +104,8 @@ See `DEPLOY.md` for tunnel + invite + backup steps.
 3. `composer/user_selection.py`: only the user's followed categories/keywords + at most one must-know
    story (score >= 8); freshness gate; repeat suppression via `last_change_kind`.
 4. `composer/user_briefing.py`: assembles localized intro + segments + outro (`config/jiya_i18n.py`).
-5. `scheduler/ring.py` `tick()` (every minute): assemble at T-10, Telegram ring at T, missed after 10 min
-   with one reminder. Idempotent through the unique `(user, local_date, slot)` in `call_attempts`.
+5. `scheduler/ring.py` `tick()` (every minute): assemble at T-10, dial via Exotel at T (only through `telephony.can_dial`), one retry after 10 min,
+   then one SMS. Idempotent through the unique `(user, local_date, slot)` in `call_attempts`.
 6. Browser call: single-use call token (`api/security.py`) -> `/ws/call` -> `voice/session.py`
    (`JiyaSession`) with `voice/tts_providers.py` (edge-tts mp3) and browser Web Speech STT.
 
