@@ -24,3 +24,4 @@ newtalk/db/newtalk.db
 # IDEs
 .vscode/
 .idea/
+logs/*.jsonl
