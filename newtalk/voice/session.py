@@ -22,6 +22,7 @@ from newtalk.llm.litellm_client import call_llm
 from newtalk.memory.memory_store import MemoryStore
 from newtalk.voice.barge_in import BargeInPolicy, Decision
 from newtalk.voice.clock import Clock, RealClock
+from newtalk.voice.metrics import CallMetrics
 from newtalk.voice.intents import ACK, CONTINUE, PAUSE, REPEAT, SKIP, classify_utterance
 from newtalk.voice.stt_client import BROWSER_STT_LANGUAGES
 from newtalk.voice.timings import SessionTimings
@@ -61,6 +62,7 @@ class JiyaSession:
         barge_policy: BargeInPolicy | None = None,
         stt_sample_rate: int = 16000,
         on_opt_out: Callable[[], Awaitable[None]] | None = None,
+        metrics: CallMetrics | None = None,
     ):
         """
         external_stt: transcripts arrive via submit_transcript()/speech_started() (browser
@@ -115,7 +117,9 @@ class JiyaSession:
         self.barge_policy = barge_policy
         self._barge_watch: asyncio.Task | None = None
         self._user_activity_at = 0.0
-        self.metrics = None
+        self.metrics = metrics
+        if metrics is not None:
+            metrics.started_at = self._clock.now()
         self.on_opt_out = on_opt_out
         self._wrapup = False
         self._closing = False
@@ -311,6 +315,8 @@ class JiyaSession:
 
     def on_vad_start(self) -> None:
         self._user_activity_at = self._clock.now()
+        if self.metrics:
+            self.metrics.note_vad(self._clock.now())
         if self.barge_policy is None:
             self.speech_started()
             return
@@ -347,6 +353,8 @@ class JiyaSession:
                 return
             if decision is Decision.INTERRUPT:
                 self.speech_started()
+        if self.metrics:
+            self.metrics.note_final(self._clock.now())
         self.transcript_queue.put_nowait(text)
 
     def speech_started(self):
@@ -446,6 +454,8 @@ class JiyaSession:
                 if not self._is_goodbye(transcript):
                     intent = classify_utterance(transcript)
                     if intent != "question" and await self._handle_command(intent):
+                        if self.metrics:
+                            self.metrics.commands += 1
                         return
 
                 if self._is_goodbye(transcript):

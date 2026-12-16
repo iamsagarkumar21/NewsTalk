@@ -8,6 +8,7 @@ class SimLine:
 
     def __init__(self, clock):
         self.clock = clock
+        self.origin = clock.now()
         self.events: list[tuple[float, str, object]] = []
         self._pcm: list[bytes] = []
 
@@ -35,6 +36,7 @@ class SimLine:
         rate, out, play_end = self.sample_rate, bytearray(), 0.0
         frames = iter(self._pcm)
         for t, kind, payload in self.events:
+            t -= self.origin
             if kind == "frame":
                 pcm = next(frames)
                 if t > play_end:
@@ -92,7 +94,7 @@ class ScriptedTTS:
 SENTENCE = "Sensex fell about two hundred points today as foreign investors sold IT stocks across the board. "
 
 
-def build_rig(timings=None, sentences=8, language="en"):
+def build_rig(timings=None, sentences=8, language="en", clock=None, tts=None, metrics=None):
     """A JiyaSession wired to a SimLine + ScriptedTTS on a VirtualClock (no network, in-memory DB)."""
     from types import SimpleNamespace
 
@@ -109,10 +111,10 @@ def build_rig(timings=None, sentences=8, language="en"):
     repo.upsert_profile(user.id, call_name="Asha", interests=["tech"], language=language, call_time="07:30")
     script = "\n\n".join(f"{SENTENCE}Story {i} has more detail." for i in range(sentences))
     briefing = repo.create_briefing(script, 120, story_count=sentences, user_id=user.id)
-    clock = VirtualClock()
+    clock = clock or VirtualClock()
     line = SimLine(clock)
     transport = PhoneTransport(line, clock)
-    tts = ScriptedTTS(clock)
+    tts = tts or ScriptedTTS(clock)
     opted_out = []
 
     async def on_opt_out():
@@ -122,6 +124,7 @@ def build_rig(timings=None, sentences=8, language="en"):
         transport, repo, user_id=user.id, language=language, call_name="Asha", tts=tts,
         external_stt=True, prefetch_window=2, min_chunk_chars=150, clock=clock,
         timings=timings or SessionTimings(), barge_policy=BargeInPolicy(0.8), on_opt_out=on_opt_out,
+        metrics=metrics,
     )
     transport.bind(session)
     session.briefing = briefing
@@ -137,4 +140,5 @@ async def start(rig):
     rig.session._briefing_task = rig.briefing_task
     rig.limits = asyncio.create_task(rig.session._call_limit_watch())
     rig.idle = asyncio.create_task(rig.session._idle_watch())
-    await rig.clock.advance(0.01)
+    if hasattr(rig.clock, "advance"):  # virtual clock; a real clock just runs
+        await rig.clock.advance(0.01)
